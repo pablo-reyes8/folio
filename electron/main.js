@@ -10,6 +10,11 @@ const importer = require('./importer');
 
 let win = null;
 
+// Solo en desarrollo: abrir con otra carpeta de datos (p. ej. para las capturas del README sin tocar los tuyos).
+//   FOLIO_USERDATA=<carpeta>  ajustes, miniaturas y compilaciones aparte
+//   FOLIO_WORKSPACE=<carpeta> carpeta de proyectos
+if (!app.isPackaged && process.env.FOLIO_USERDATA) app.setPath('userData', process.env.FOLIO_USERDATA);
+
 protocol.registerSchemesAsPrivileged([
   { scheme: 'folio', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, corsEnabled: true } },
 ]);
@@ -83,6 +88,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  if (!app.isPackaged && process.env.FOLIO_WORKSPACE) settings.save({ workspace: process.env.FOLIO_WORKSPACE });
   const s = settings.load();
   // La carpeta de proyectos vive fuera de la app. Si no hay una configurada (computador nuevo)
   // o ya no existe, la interfaz muestra la pantalla de bienvenida para elegirla.
@@ -138,6 +144,7 @@ handle('settings:set', (patch) => {
   if ('workspace' in patch && patch.workspace) { ws.setRoot(patch.workspace); rescan(); }
   return s;
 });
+handle('window:fullscreen', (on) => { win?.setFullScreen(!!on); });
 handle('window:titlebar', ({ color, symbolColor }) => { win?.setTitleBarOverlay({ color, symbolColor, height: 44 }); });
 // No espera a LaTeX: la detección (lenta en MiKTeX) va aparte, en app:detectTex.
 handle('app:info', () => ({
@@ -318,6 +325,7 @@ handle('compile:run', async (id, opts = {}) => {
   const res = await compiler.compile({
     projectId: id, projectDir: dir, mainFile, engine: opts.engine || meta.compiler || s.defaultCompiler, settings: s,
     onOutput: (chunk) => win?.webContents.send('compile:output', { id, chunk }),
+    onStatus: (text) => win?.webContents.send('compile:status', { id, text }),
   });
   if (res.pdfPath) {
     res.pdfUrl = `folio://build/${id}/${path.relative(compiler.buildDir(id), res.pdfPath).split(path.sep).map(encodeURIComponent).join('/')}`;

@@ -1,9 +1,10 @@
 // Vista de proyecto: archivos | editor | PDF, como Overleaf pero local.
 import { h, append, clear, debounce, ext, basename, dirname, formatSize, collator, timeAgo } from './lib/dom.js';
-import { icon, fileIcon } from './lib/icons.js';
+import { icon, fileIcon, fileKind } from './lib/icons.js';
 import { toast, errorToast, modal, prompt, confirm, menu, iconButton } from './lib/ui.js';
 import { createEditor } from './editor.js';
-import { createPdfView, renderThumbnail } from './pdfview.js';
+import { createPdfView, renderThumbnail, createPresenter } from './pdfview.js';
+import { computeStats } from './texstats.js';
 
 const api = window.folio;
 const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp']);
@@ -184,7 +185,7 @@ export function createProjectView(app, projectId) {
     const folderParts = p.parent ? p.parent.split('/') : [];
     const r = st.result;
     let status = '';
-    if (st.compiling) status = 'Compilando…';
+    if (st.compiling) status = st.compileStatus || 'Compilando…';
     else if (r) {
       if (r.status === 'success') status = `Compilado en ${(r.duration / 1000).toFixed(1)} s`;
       else if (r.status === 'errors') status = `${r.errors.length} ${r.errors.length === 1 ? 'error' : 'errores'}`;
@@ -310,7 +311,7 @@ export function createProjectView(app, projectId) {
           oncontextmenu: (e) => { e.preventDefault(); st.selectedPath = n.path; renderTree(); fileMenu(n, { x: e.clientX, y: e.clientY }); },
         },
           isDir ? icon(open ? 'chevronDown' : 'chevronRight', { size: 12, cls: 'twist' }) : h('span.twist-space'),
-          icon(isDir ? (open ? 'folderOpen' : 'folder') : fileIcon(n.name)),
+          icon(isDir ? (open ? 'folderOpen' : 'folder') : fileIcon(n.name), { cls: isDir ? 'ic-dir' : 'ic-' + fileKind(n.name) }),
           h('span.frow-name', n.name),
           n.path === main ? h('span.frow-badge', 'principal') : null,
           tab?.dirty ? h('span.dirty-dot') : null,
@@ -536,7 +537,7 @@ export function createProjectView(app, projectId) {
           { label: 'Mostrar en el árbol', run: () => { st.selectedPath = t.path; renderTree(); } },
         ], { x: e.clientX, y: e.clientY }); },
       },
-        icon(fileIcon(t.path), { size: 13 }),
+        icon(fileIcon(t.path), { size: 13, cls: 'ic-' + fileKind(t.path) }),
         h('span.tab-name', basename(t.path)),
         h('button.tab-x', { title: 'Cerrar (Ctrl W)', onclick: (e) => { e.stopPropagation(); closeTab(t.path); } }, t.dirty ? h('span.dirty-dot') : icon('x', { size: 11 })),
       );
@@ -609,8 +610,10 @@ export function createProjectView(app, projectId) {
     try { r = await api.call('compile:run', projectId, {}); }
     catch (e) { r = { ok: false, status: 'failure', message: e.message, errors: [{ level: 'error', message: e.message }], warnings: [], typesetting: [] }; }
     st.compiling = false;
+    st.compileStatus = null;
     if (st.disposed) return;
     st.result = r;
+    if (r.installed?.length) toast(`Se instalaron paquetes que faltaban: ${r.installed.join(', ')}`);
     if (r.pdfUrl) {
       await pdfView.load(r.pdfUrl, { keepPosition: true });
       updateThumbnail(r.pdfUrl);
@@ -628,6 +631,7 @@ export function createProjectView(app, projectId) {
     } catch { /* no es crítico */ }
   }
 
+  const offStatus = api.on('compile:status', ({ id, text }) => { if (id === projectId) { st.compileStatus = text; renderTop(); } });
   const offOutput = api.on('compile:output', ({ id, chunk }) => {
     if (id !== projectId) return;
     st.rawOutput += chunk;
@@ -646,8 +650,12 @@ export function createProjectView(app, projectId) {
         h(`button.tool.log-toggle${st.showLog ? '.on' : ''}`, { onclick: () => toggleLog(), title: 'Registro y errores' },
           icon('log'), h('span', 'Registro'),
           nErr ? h('span.count.bad', String(nErr)) : nWarn ? h('span.count', String(nWarn)) : null),
+        h(`button.tool${st.showLog && st.logTab === 'stats' ? '.on' : ''}`, { title: 'Palabras, ecuaciones, figuras, citas…', onclick: () => { if (st.showLog && st.logTab === 'stats') toggleLog(false); else { st.logTab = 'stats'; toggleLog(true); } } },
+          icon('chart'), h('span.bar-label', 'Estadísticas')),
       ),
       h('div.pdf-bar-right',
+        h('button.tool.present-btn', { title: 'Presentar a pantalla completa (F5)', onclick: () => present(), disabled: !pdfView.hasDoc }, icon('present'), h('span.bar-label', 'Presentar')),
+        h('span.fmt-sep'),
         st.pdfInfo.pages ? h('span.page-ind', `${st.pdfInfo.page} / ${st.pdfInfo.pages}`) : null,
         iconButton('locate', 'Ir en el PDF a la posición del cursor (Ctrl Alt →)', () => syncToPdf()),
         iconButton('zoomOut', 'Alejar', () => pdfView.zoomOut()),
@@ -682,16 +690,54 @@ export function createProjectView(app, projectId) {
     renderLog();
   }
 
+  /** Pestaña Estadísticas: se calcula del código fuente (texto guardado o el que está en el editor). */
+  async function renderStats() {
+    const box = h('div.stats', h('div.log-empty', 'Contando…'));
+    logEl.append(box);
+    if (!st.project?.mainFile) { clear(box).append(h('div.log-empty', 'El proyecto no tiene archivo principal.')); return; }
+    const s = await computeStats({
+      mainFile: st.project.mainFile,
+      files: st.files.filter((f) => f.type === 'file').map((f) => f.path),
+      readFile: async (p) => editor.textOf(p) ?? api.call('project:read', projectId, p),
+    }).catch(() => null);
+    if (!s || !box.isConnected) return;
+    const nf = new Intl.NumberFormat('es');
+    const big = (n, label, sub) => h('div.stat', h('div.stat-n', nf.format(Math.round(n))), h('div.stat-l', label), sub ? h('div.stat-sub', sub) : null);
+    const minutes = Math.max(1, Math.round(s.words / 220));
+    const maxWords = Math.max(1, ...s.sections.map((x) => x.words));
+    clear(box).append(
+      h('div.stat-grid',
+        big(s.words, 'Palabras', `${minutes} min de lectura`),
+        big(st.pdfInfo.pages || 0, 'Páginas', st.pdfInfo.pages ? null : 'compila para contarlas'),
+        big(s.equations, 'Ecuaciones', `${nf.format(s.inlineMath)} en línea`),
+        big(s.figures, 'Figuras', s.images === 1 ? '1 imagen' : `${nf.format(s.images)} imágenes`),
+        big(s.tables, 'Tablas'),
+        big(s.uniqueCitations, 'Referencias citadas', s.citations === 1 ? '1 cita' : `${nf.format(s.citations)} citas en total`),
+        big(s.labels, 'Etiquetas', s.refs === 1 ? '1 referencia cruzada' : `${nf.format(s.refs)} referencias cruzadas`),
+        s.frames ? big(s.frames, 'Diapositivas') : big(s.footnotes, 'Notas al pie'),
+      ),
+      s.sections.length > 1 ? h('div.stat-sections',
+        h('div.log-group', 'Palabras por sección'),
+        s.sections.map((sec) => h('div.stat-sec', { style: { paddingLeft: Math.max(0, sec.level - 1) * 16 + 'px' } },
+          h('span.stat-sec-title', sec.title || 'Sin título'),
+          h('span.stat-sec-bar', h('i', { style: { width: (sec.words / maxWords) * 100 + '%' } })),
+          h('span.stat-sec-n', nf.format(sec.words)))),
+      ) : null,
+      h('div.log-foot', `${nf.format(s.chars)} caracteres sin espacios · ${s.files.length} ${s.files.length === 1 ? 'archivo' : 'archivos'} .tex · se cuenta el texto, sin comandos ni matemática`),
+    );
+  }
+
   function renderLog() {
     clear(logEl);
     if (!st.showLog) return;
     const r = st.result;
-    const tabs = [['problems', 'Problemas'], ['raw', 'Registro completo']];
+    const tabs = [['problems', 'Problemas'], ['stats', 'Estadísticas'], ['raw', 'Registro completo']];
     logEl.append(h('div.log-tabs',
       tabs.map(([k, l]) => h(`button.log-tab${st.logTab === k ? '.on' : ''}`, { onclick: () => { st.logTab = k; renderLog(); } }, l)),
       h('div.spacer'),
       h('button.tool', { onclick: () => toggleLog(false) }, 'Ver PDF'),
     ));
+    if (st.logTab === 'stats') { renderStats(); return; }
     if (!r && !st.compiling) { logEl.append(h('div.log-empty', 'Compila para ver el registro.')); return; }
     if (st.logTab === 'raw') {
       const pre = h('pre.raw-log', (r?.log || '') || st.rawOutput);
@@ -699,7 +745,7 @@ export function createProjectView(app, projectId) {
       return;
     }
     const list = h('div.log-list');
-    const entry = (it) => h(`button.log-entry.${it.level}`, { onclick: () => it.file && openFile(it.file, { line: it.line || 1 }), disabled: !it.file },
+    const entry = (it) => h(`button.log-entry.${it.level}`, { onclick: () => it.file && openFile(it.file, { line: it.line || 1 }).then(() => it.line && editor.flash(it.line)), disabled: !it.file },
       h('div.log-msg', it.message),
       h('div.log-where', it.file ? `${it.file}${it.line ? ':' + it.line : ''}` : 'paquete o archivo del sistema'),
       it.context ? h('pre.log-ctx', it.context) : null,
@@ -743,6 +789,7 @@ export function createProjectView(app, projectId) {
       if (!l) { toast(`No se encontró \\label{${c.arg}} en el proyecto`); return true; }
       await openFile(l.file);
       editor.find(`\\label{${c.arg}}`);
+      editor.flash(editor.cursor().line);
       return true;
     }
     if (/cite/i.test(c.cmd)) {
@@ -813,16 +860,33 @@ export function createProjectView(app, projectId) {
       { label: 'Alejar', icon: 'zoomOut', run: () => pdfView.zoomOut() },
       { label: 'Ajustar al ancho', icon: 'fit', run: () => pdfView.fit() },
       'sep',
+      { label: 'Presentar', icon: 'present', hint: 'F5', run: () => present() },
       { label: 'Guardar PDF como…', icon: 'download', run: () => api.call('compile:savePdf', projectId).catch(errorToast) },
       { label: 'Recompilar', icon: 'play', run: () => saveAll().then(() => compile()) },
     ], { x: e.clientX, y: e.clientY });
   });
+
+  /** Modo presentación: solo el PDF, a pantalla completa, desde la página actual. */
+  let presenter = null;
+  async function present() {
+    if (presenter) return;
+    const url = st.result?.pdfUrl || (await api.call('compile:lastPdf', projectId).catch(() => null));
+    if (!url) { toast('Compila primero para poder presentar'); return; }
+    try {
+      presenter = await createPresenter(url, {
+        startPage: st.pdfInfo.page || 1,
+        setFullScreen: (on) => api.call('window:fullscreen', on).catch(() => {}),
+        onClose: (p) => { presenter = null; pdfView.goToPage(p); },
+      });
+    } catch (e) { presenter = null; errorToast(e); }
+  }
 
   async function syncFromPdf({ page, x, y }) {
     try {
       const res = await api.call('synctex:fromPdf', projectId, page, x, y);
       if (!res) return;
       await openFile(res.file, { line: res.line });
+      editor.flash(res.line);
     } catch (e) { errorToast(e); }
   }
 
@@ -896,7 +960,7 @@ export function createProjectView(app, projectId) {
       idx = Math.min(idx, Math.max(0, shown.length - 1));
       clear(list);
       shown.forEach((f, i) => list.append(h(`button.quick-row${i === idx ? '.on' : ''}`, { type: 'button', onclick: () => { closeFn(f.path); } },
-        icon(fileIcon(f.path), { size: 14 }), h('span.quick-name', basename(f.path)), h('span.quick-dir', dirname(f.path)))));
+        icon(fileIcon(f.path), { size: 14, cls: 'ic-' + fileKind(f.path) }), h('span.quick-name', basename(f.path)), h('span.quick-dir', dirname(f.path)))));
       list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
     };
     input.addEventListener('input', () => { idx = 0; draw(); });
@@ -916,8 +980,9 @@ export function createProjectView(app, projectId) {
   // ------------------------------------------------------------ teclado y salida
 
   function onKey(e) {
-    if (!root.isConnected || document.querySelector('.overlay')) return;
+    if (!root.isConnected || document.querySelector('.overlay, .present')) return;
     const k = e.key.toLowerCase();
+    if (e.key === 'F5') { e.preventDefault(); present(); return; }
     if (e.ctrlKey && k === 'p') { e.preventDefault(); quickOpen(); }
     else if (e.ctrlKey && k === 'w') { e.preventDefault(); if (st.active) closeTab(st.active); }
     else if (e.ctrlKey && k === 's') { e.preventDefault(); saveAll().then(() => compile()); }
@@ -942,6 +1007,7 @@ export function createProjectView(app, projectId) {
     document.removeEventListener('keydown', onKey);
     offChanged();
     offOutput();
+    offStatus();
     api.call('project:watch', null);
     fileViewer?.reset();
     pdfView.reset();

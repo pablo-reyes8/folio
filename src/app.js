@@ -94,7 +94,13 @@ const app = {
   /** Miniatura desde un PDF ya compilado. */
   async renderThumb(id, pdfUrl) {
     const { renderThumbnail } = await loadPdfModule();
-    const data = await renderThumbnail(pdfUrl, 420);
+    let data;
+    try { data = await renderThumbnail(pdfUrl, 420); }
+    catch {
+      // el PDF pudo estar a medio escribir (otra compilación del mismo proyecto): reintentar una vez
+      await new Promise((r) => setTimeout(r, 1500));
+      data = await renderThumbnail(pdfUrl, 420);
+    }
     await api.call('compile:saveThumb', id, data);
     this.thumbUpdated(id);
   },
@@ -176,10 +182,11 @@ const app = {
 // Se pausa mientras hay un proyecto abierto para no competir con el editor.
 app.thumbWorker = (() => {
   let running = false, paused = false, again = false;
-  const ATTEMPTS = 'folio.thumbAttempts';
+  const ATTEMPTS = 'folio.thumbAttempts.v2'; // v2: reintentar tras añadir la instalación automática de paquetes
   const attempts = () => JSON.parse(localStorage.getItem(ATTEMPTS) || '{}');
   const idle = () => new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(() => r(), { timeout: 600 }) : setTimeout(r, 50)));
   const waitFree = async () => { while (paused || app.projectView) await new Promise((r) => setTimeout(r, 1500)); };
+  const enabled = () => app.state.settings?.autoThumbnails && app.state.data.root;
 
   async function run() {
     if (running) { again = true; return; }
@@ -200,12 +207,14 @@ app.thumbWorker = (() => {
         const progress = (label) => { app.state.thumbJob = { done, total, label }; app.organizer?.renderThumbJob?.(); };
         for (const s of render) {
           await waitFree(); await idle();
+          if (!enabled()) break;
           progress(byId.get(s.id)?.name);
           try { await app.renderThumb(s.id, await api.call('compile:lastPdf', s.id)); redraw(); } catch {}
           done++;
         }
         for (const s of compile) {
           await waitFree();
+          if (!enabled()) break;
           progress(byId.get(s.id)?.name);
           const t = attempts(); t[s.id] = Math.round(s.mtime); localStorage.setItem(ATTEMPTS, JSON.stringify(t));
           try {

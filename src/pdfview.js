@@ -12,6 +12,13 @@ function worker() { if (!sharedWorker || sharedWorker.destroyed) sharedWorker = 
 
 const GAP = 14;
 
+/** Rectángulo PDF -> pantalla. (pdf.js 5 quitó convertToViewportRectangle.) */
+function rectToViewport(vp, [x1, y1, x2, y2]) {
+  const [ax, ay] = vp.convertToViewportPoint(x1, y1);
+  const [bx, by] = vp.convertToViewportPoint(x2, y2);
+  return [Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by)];
+}
+
 export function createPdfView({ onDoubleClick, onState } = {}) {
   let pagesEl = h('div.pdf-pages');
   const el = h('div.pdf-scroll', pagesEl);
@@ -83,7 +90,7 @@ export function createPdfView({ onDoubleClick, onState } = {}) {
       const ll = h('div.linkLayer');
       for (const a of annots) {
         if (a.subtype !== 'Link') continue;
-        const [x1, y1, x2, y2] = pdfjs.Util.normalizeRect(cssViewport.convertToViewportRectangle(a.rect));
+        const [x1, y1, x2, y2] = rectToViewport(cssViewport, a.rect);
         const link = h('a.pdf-link', { style: { left: x1 + 'px', top: y1 + 'px', width: x2 - x1 + 'px', height: y2 - y1 + 'px' } });
         if (a.url) { link.href = a.url; link.target = '_blank'; link.title = a.url; }
         else if (a.dest) link.addEventListener('click', (e) => { e.preventDefault(); goToDest(a.dest); });
@@ -126,7 +133,8 @@ export function createPdfView({ onDoubleClick, onState } = {}) {
     const old = zoom;
     zoom = Math.max(0.25, Math.min(5, z));
     const ratio = zoom / old;
-    const ay = anchorY ?? el.clientHeight / 2;
+    // arriba del todo se queda arriba (si no, el primer ajuste al ancho saltaba a la página 2)
+    const ay = anchorY ?? (el.scrollTop < 4 ? 0 : el.clientHeight / 2);
     const contentY = el.scrollTop + ay;
     layout();
     el.scrollTop = contentY * ratio - ay;
@@ -275,6 +283,125 @@ export function createPdfView({ onDoubleClick, onState } = {}) {
     },
     goToPage(n) { const p = pages[n - 1]; if (p) el.scrollTo({ top: p.wrap.offsetTop - GAP }); },
   };
+}
+
+/**
+ * Modo presentación: una página a la vez, a pantalla completa, con enlaces y teclado.
+ * Flechas / espacio / Av Pág / clic: avanzar · Re Pág / retroceso: volver · Inicio / Fin
+ * B / W: pantalla negra / blanca · Esc: salir.
+ */
+export async function createPresenter(url, { startPage = 1, onClose, setFullScreen } = {}) {
+  const res = await fetch(url, { cache: 'no-store' });
+  const data = new Uint8Array(await res.arrayBuffer());
+  const task = pdfjs.getDocument({ data, isEvalSupported: false, worker: worker() });
+  const doc = await task.promise;
+  let page = Math.min(Math.max(1, startPage), doc.numPages);
+  let blank = null; // 'black' | 'white'
+  const cache = new Map(); // num -> { canvas, links, w, h, scale }
+
+  const stage = h('div.present-stage');
+  const hud = h('div.present-hud');
+  const curtain = h('div.present-curtain');
+  const root = h('div.present', { tabIndex: 0 }, stage, curtain, hud);
+  document.body.append(root);
+  setFullScreen?.(true);
+  root.focus();
+
+  async function renderPageAt(num) {
+    const key = `${num}@${innerWidth}x${innerHeight}`;
+    if (cache.has(key)) return cache.get(key);
+    const p = await doc.getPage(num);
+    const base = p.getViewport({ scale: 1 });
+    const scale = Math.min(innerWidth / base.width, innerHeight / base.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const vp = p.getViewport({ scale: scale * dpr });
+    const canvas = h('canvas.present-canvas');
+    canvas.width = Math.floor(vp.width); canvas.height = Math.floor(vp.height);
+    canvas.style.width = Math.floor(base.width * scale) + 'px';
+    canvas.style.height = Math.floor(base.height * scale) + 'px';
+    await p.render({ canvasContext: canvas.getContext('2d', { alpha: false }), viewport: vp }).promise;
+    const cssVp = p.getViewport({ scale });
+    const links = [];
+    for (const a of await p.getAnnotations()) {
+      if (a.subtype !== 'Link') continue;
+      const [x1, y1, x2, y2] = rectToViewport(cssVp, a.rect);
+      links.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, url: a.url, dest: a.dest });
+    }
+    const entry = { canvas, links, w: base.width * scale, h: base.height * scale };
+    cache.set(key, entry);
+    if (cache.size > 8) cache.delete(cache.keys().next().value);
+    return entry;
+  }
+
+  let showToken = 0;
+  async function show(num) {
+    page = Math.min(Math.max(1, num), doc.numPages);
+    const token = ++showToken;
+    const e = await renderPageAt(page);
+    if (token !== showToken) return;
+    const frame = h('div.present-page', { style: { width: e.w + 'px', height: e.h + 'px' } }, e.canvas);
+    for (const l of e.links) {
+      const a = h('a.present-link', { style: { left: l.x + 'px', top: l.y + 'px', width: l.w + 'px', height: l.h + 'px' }, title: l.url || '' });
+      a.addEventListener('click', async (ev) => {
+        ev.stopPropagation(); ev.preventDefault();
+        if (l.url) window.open(l.url, '_blank');
+        else if (l.dest) {
+          const dest = typeof l.dest === 'string' ? await doc.getDestination(l.dest) : l.dest;
+          if (dest) show((await doc.getPageIndex(dest[0])) + 1);
+        }
+      });
+      frame.append(a);
+    }
+    clear(stage).append(frame);
+    hud.textContent = `${page} / ${doc.numPages}`;
+    pokeHud();
+    // dibujar de antemano la siguiente y la anterior para que el cambio sea instantáneo
+    if (page < doc.numPages) renderPageAt(page + 1);
+    if (page > 1) renderPageAt(page - 1);
+  }
+
+  let hudTimer;
+  function pokeHud() {
+    root.classList.add('awake');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => root.classList.remove('awake'), 1600);
+  }
+  function setBlank(kind) {
+    blank = blank === kind ? null : kind;
+    curtain.className = 'present-curtain' + (blank ? ' ' + blank : '');
+  }
+
+  const onKey = (e) => {
+    const k = e.key;
+    if (k === 'Escape') { e.preventDefault(); close(); return; }
+    if (blank && !['b', 'B', 'w', 'W', '.'].includes(k)) { setBlank(blank); if (!['ArrowRight', 'ArrowLeft', 'PageDown', 'PageUp', ' '].includes(k)) return; }
+    if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(k)) { e.preventDefault(); show(page + 1); }
+    else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(k)) { e.preventDefault(); show(page - 1); }
+    else if (k === 'Home') show(1);
+    else if (k === 'End') show(doc.numPages);
+    else if (k === 'b' || k === 'B' || k === '.') setBlank('black');
+    else if (k === 'w' || k === 'W') setBlank('white');
+  };
+  const onWheel = (e) => { if (Math.abs(e.deltaY) > 20) show(page + (e.deltaY > 0 ? 1 : -1)); };
+  const onResize = () => { clearTimeout(onResize.t); onResize.t = setTimeout(() => show(page), 150); };
+  root.addEventListener('keydown', onKey);
+  root.addEventListener('wheel', onWheel, { passive: true });
+  root.addEventListener('mousemove', pokeHud);
+  root.addEventListener('click', (e) => { if (!e.target.closest('.present-link')) show(page + 1); });
+  root.addEventListener('contextmenu', (e) => { e.preventDefault(); show(page - 1); });
+  window.addEventListener('resize', onResize);
+
+  function close() {
+    window.removeEventListener('resize', onResize);
+    clearTimeout(hudTimer);
+    root.remove();
+    setFullScreen?.(false);
+    task.destroy();
+    onClose?.(page);
+  }
+
+  await show(page);
+  return { close, get page() { return page; } };
 }
 
 /** Dibuja la primera página de un PDF como PNG (para la miniatura del organizador). */

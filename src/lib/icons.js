@@ -58,6 +58,8 @@ const P = {
   quote: 'M3 10.5c0-3 1-5 3.5-6M9.5 10.5c0-3 1-5 3.5-6M3 10.5a1.75 1.75 0 1 0 3.5 0 1.75 1.75 0 0 0-3.5 0zM9.5 10.5a1.75 1.75 0 1 0 3.5 0 1.75 1.75 0 0 0-3.5 0z',
   table: 'M2.5 3h11v10h-11zM2.5 6.5h11M2.5 9.75h11M6.25 3v10',
   comment: 'M3 4.5h10M3 8h6M3 11.5h8',
+  present: 'M1.75 2.75h12.5v8.5H1.75zM8 11.25v2.5M5.25 13.75h5.5M6.75 5.25v3.5L9.75 7z',
+  chart: 'M2.5 13.5h11M4 11V7.5M7 11V4M10 11V6M13 11V8.5',
   dot:'M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
 };
 
@@ -81,6 +83,21 @@ export function icon(name, { size = 16, filled = false, cls = '' } = {}) {
   path.setAttribute('stroke-linejoin', 'round');
   svg.append(path);
   return svg;
+}
+
+/** Clase de color según el tipo de archivo (ver .ic-* en styles.css). */
+export function fileKind(name) {
+  const e = name.split('.').pop().toLowerCase();
+  if (['tex', 'ltx'].includes(e)) return 'tex';
+  if (['bib', 'bst', 'bbl'].includes(e)) return 'bib';
+  if (['sty', 'cls', 'def', 'cfg'].includes(e)) return 'sty';
+  if (['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp', 'eps'].includes(e)) return 'img';
+  if (e === 'pdf') return 'pdf';
+  if (['csv', 'tsv', 'xlsx', 'dat', 'npy', 'db', 'parquet', 'dta'].includes(e)) return 'data';
+  if (['py', 'r', 'm', 'do', 'jl', 'ipynb', 'lua'].includes(e)) return 'code';
+  if (e === 'json' && /conversation|cdx/i.test(name)) return 'chat';
+  if (['md', 'txt'].includes(e)) return 'txt';
+  return 'other';
 }
 
 /** Ícono según la extensión de un archivo. */

@@ -10,6 +10,7 @@
     "start": "node scripts/build.mjs && electron .",
     "dev": "node scripts/build.mjs --watch",
     "import": "node scripts/import-cli.mjs",
+    "demo": "node scripts/demo-workspace.mjs",
     "dist": "node scripts/build.mjs && electron-builder --win",
     "dist:portable": "node scripts/build.mjs && electron-builder --win portable"
   },

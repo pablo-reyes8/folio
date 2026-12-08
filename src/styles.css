@@ -627,8 +627,12 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .fatal { padding: 60px; }
 .fatal pre { white-space: pre-wrap; color: var(--danger); user-select: text; }
 
+/* Con "reducir movimiento" (o las animaciones de Windows desactivadas) se QUITAN las animaciones
+   decorativas. Antes se acortaban a 1 ms, y eso hacía que el cursor y los indicadores de carga,
+   que son animaciones infinitas, parpadearan y giraran cientos de veces más rápido. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 1ms !important; transition-duration: 1ms !important; }
+  *, *::before, *::after { transition-duration: 0s !important; }
+  .modal, .overlay, .menu, .toast, .progress-toast, .detail-inner, .page.fresh img, .folder-sheet { animation: none !important; }
 }
 
 /* ------------------------------------------------------------------ añadidos v0.2 */
@@ -675,3 +679,58 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .center-pane { container-type: inline-size; }
 @container (max-width: 600px) { .fmt-sync span { display: none; } .fmt-sep { margin: 0 3px; } }
 @container (max-width: 470px) { .fmt-text, .fmt-bar .fmt-menu:nth-of-type(2) { display: none; } }
+
+/* v0.3: pestañas de filtro con conteo, tema junto a la marca */
+.side-brand { display: flex; align-items: flex-start; justify-content: space-between; padding-right: 12px; }
+.theme-btn { -webkit-app-region: no-drag; width: 30px; height: 30px; margin-top: -5px; display: grid; place-items: center; border-radius: 8px; color: var(--panel-mute); transition: background-color 120ms ease, color 120ms ease; }
+.theme-btn:hover { background: var(--panel-hover); color: var(--panel-ink); }
+.head-sub { gap: 18px; align-items: center; }
+.head-query { color: var(--ink); font-weight: 500; }
+.ftabs { display: flex; gap: 4px; margin-left: -10px; }
+.ftab { display: inline-flex; align-items: baseline; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--ash); font-size: 13.5px; font-weight: 500; transition: color 120ms ease, background-color 120ms ease; }
+.ftab:hover { color: var(--ink); }
+.ftab.on { color: var(--ink); background: var(--tone-1); }
+.ftab-n { font-size: 12px; color: var(--mute); font-variant-numeric: tabular-nums; }
+.ftab.on .ftab-n { color: var(--ash); }
+/* colores por tipo de archivo: sobrios, para reconocerlos de un vistazo */
+:root { --c-tex: #2f5fb3; --c-bib: #b7791f; --c-sty: #6b7280; --c-img: #8b5cf6; --c-pdf: #c2410c; --c-data: #2f855a; --c-code: #0e7490; --c-chat: #0f766e; --c-txt: #6b7280; --c-dir: #8a8a8a; }
+:root[data-theme='dark'] { --c-tex: #7ea6f0; --c-bib: #e5b45a; --c-sty: #9ca3af; --c-img: #b49bff; --c-pdf: #f08a5d; --c-data: #6fcf97; --c-code: #5cc8dd; --c-chat: #5fd3c2; --c-txt: #9ca3af; --c-dir: #9a9a9a; }
+.frow .icon.ic-tex, .tab .icon.ic-tex, .quick-row .icon.ic-tex { color: var(--c-tex); }
+.frow .icon.ic-bib, .tab .icon.ic-bib, .quick-row .icon.ic-bib { color: var(--c-bib); }
+.frow .icon.ic-sty, .tab .icon.ic-sty, .quick-row .icon.ic-sty { color: var(--c-sty); }
+.frow .icon.ic-img, .tab .icon.ic-img, .quick-row .icon.ic-img { color: var(--c-img); }
+.frow .icon.ic-pdf, .tab .icon.ic-pdf, .quick-row .icon.ic-pdf { color: var(--c-pdf); }
+.frow .icon.ic-data, .tab .icon.ic-data, .quick-row .icon.ic-data { color: var(--c-data); }
+.frow .icon.ic-code, .tab .icon.ic-code, .quick-row .icon.ic-code { color: var(--c-code); }
+.frow .icon.ic-chat, .tab .icon.ic-chat, .quick-row .icon.ic-chat { color: var(--c-chat); }
+.frow .icon.ic-txt, .tab .icon.ic-txt { color: var(--c-txt); }
+.frow .icon.ic-dir { color: var(--c-dir); }
+.frow.active .icon.ic-dir { color: var(--ink); }
+/* estadísticas */
+.stats { flex: 1; overflow: auto; padding: 6px 12px 40px; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.stat { background: var(--paper); border-radius: var(--r); padding: 14px 14px 12px; }
+.stat-n { font-size: 26px; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.stat-l { margin-top: 4px; color: var(--graphite); font-weight: 500; }
+.stat-sub { margin-top: 2px; color: var(--mute); font-size: 12px; }
+.stat-sections { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; }
+.stat-sec { display: grid; grid-template-columns: minmax(0, 1fr) 90px 54px; gap: 12px; align-items: center; height: 28px; }
+.stat-sec-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--graphite); }
+.stat-sec-bar { height: 4px; background: var(--tone-1); border-radius: 4px; overflow: hidden; }
+.stat-sec-bar i { display: block; height: 100%; background: var(--ink); opacity: 0.55; border-radius: 4px; }
+.stat-sec-n { text-align: right; color: var(--ash); font-variant-numeric: tabular-nums; font-size: 12.5px; }
+/* modo presentación */
+.present { position: fixed; inset: 0; z-index: 600; background: #000; display: grid; place-items: center; cursor: none; outline: none; }
+.present.awake { cursor: default; }
+.present-stage { display: grid; place-items: center; width: 100%; height: 100%; }
+.present-page { position: relative; background: #fff; }
+.present-canvas { display: block; }
+.present-link { position: absolute; cursor: pointer; }
+.present-hud { position: fixed; right: 22px; bottom: 18px; padding: 6px 10px; border-radius: 8px; background: rgba(20, 20, 20, 0.72); color: #eee; font: 500 12.5px var(--sans); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 300ms ease; pointer-events: none; }
+.present.awake .present-hud { opacity: 1; }
+.present-curtain { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 180ms ease; }
+.present-curtain.black { background: #000; opacity: 1; }
+.present-curtain.white { background: #fff; opacity: 1; }
+.pdf-bar .fmt-sep { margin: 0 4px; }
+.pdf-pane { container-type: inline-size; }
+@container (max-width: 560px) { .bar-label { display: none; } }

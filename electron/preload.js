@@ -1,7 +1,7 @@
 // Puente seguro entre la interfaz y el proceso principal.
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const EVENTS = new Set(['compile:output', 'project:changed', 'import:progress']);
+const EVENTS = new Set(['compile:output', 'compile:status', 'project:changed', 'import:progress']);
 
 contextBridge.exposeInMainWorld('folio', {
   /** Llama a un handler del proceso principal. Lanza error si falla. */

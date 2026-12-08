@@ -1,4 +1,4 @@
-﻿// Ajustes globales de la app (no de los proyectos).
+// Ajustes globales de la app (no de los proyectos).
 // Se guardan en %APPDATA%/Folio/settings.json, fuera del repo.
 const fs = require('fs');
 const path = require('path');
@@ -12,6 +12,7 @@ const DEFAULTS = {
   autoCompile: false,       // compilar al dejar de escribir
   wrapLines: true,
   autoThumbnails: true,     // generar miniaturas en segundo plano
+  autoInstallPackages: true, // MiKTeX: instalar solos los paquetes que falten
   distro: null,             // caché de la detección de LaTeX (MiKTeX tarda en contestar)
   organizerView: 'grid',    // grid | list
   organizerSort: 'modified',

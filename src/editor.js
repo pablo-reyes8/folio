@@ -1,9 +1,9 @@
 // Editor de código: CodeMirror 6 con modo LaTeX, búsqueda y autocompletado de
 // comandos, \ref (etiquetas del proyecto), \cite (claves de los .bib) e \includegraphics.
-import { EditorState, Compartment, EditorSelection } from '@codemirror/state';
+import { EditorState, Compartment, EditorSelection, StateEffect, StateField } from '@codemirror/state';
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
-  dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars,
+  dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars, Decoration,
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches, search, openSearchPanel } from '@codemirror/search';
@@ -14,6 +14,19 @@ import { python } from '@codemirror/legacy-modes/mode/python';
 import { json } from '@codemirror/legacy-modes/mode/javascript';
 import { r } from '@codemirror/legacy-modes/mode/r';
 import { tags as t } from '@lezer/highlight';
+
+// Resaltado temporal de líneas (al saltar desde el PDF con SyncTeX)
+const flashEffect = StateEffect.define();
+const flashMark = Decoration.line({ class: 'cm-flash-line' });
+const flashField = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(flashEffect)) deco = e.value;
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 const latexLang = StreamLanguage.define({ ...stex, languageData: { commentTokens: { line: '%' } } });
 const pyLang = StreamLanguage.define({ ...python, languageData: { commentTokens: { line: '#' } } });
@@ -89,6 +102,7 @@ function baseTheme(dark, fontSize) {
     '.cm-search [name=close]': { fontSize: '18px', color: 'var(--ash)', padding: '0 6px' },
     '.cm-searchMatch': { backgroundColor: dark ? 'rgba(224,178,122,0.25)' : 'rgba(255,196,0,0.28)' },
     '.cm-searchMatch-selected': { backgroundColor: dark ? 'rgba(224,178,122,0.5)' : 'rgba(255,170,0,0.5)' },
+    '.cm-flash-line': { backgroundColor: dark ? 'rgba(255,196,0,0.16)' : 'rgba(255,196,0,0.28)', transition: 'background-color 600ms ease' },
     '.cm-diag-line': { backgroundColor: dark ? 'rgba(255,138,128,0.10)' : 'rgba(179,38,30,0.07)' },
   }, { dark });
 }
@@ -189,6 +203,7 @@ export function createEditor({ onChange, onSave, onCompile, onSyncToPdf, onDefin
     autocompletion({ override: [latexCompletions(getProjectData)], icons: false, activateOnTyping: true }),
     rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
     indentUnit.of('  '),
+    flashField,
     keymap.of([
       { key: 'Mod-s', preventDefault: true, run: () => { onSave?.(); return true; } },
       { key: 'Mod-Enter', preventDefault: true, run: () => { onCompile?.(); return true; } },
@@ -270,6 +285,15 @@ export function createEditor({ onChange, onSave, onCompile, onSyncToPdf, onDefin
       if (currentPath === from) currentPath = to;
     },
     detach() { if (currentPath) states.set(currentPath, view.state); currentPath = null; },
+    /** Sombrea unas líneas un momento (destino de SyncTeX desde el PDF). */
+    flash(fromLine, toLine = fromLine) {
+      const doc = view.state.doc;
+      const marks = [];
+      for (let n = Math.max(1, fromLine); n <= Math.min(doc.lines, toLine); n++) marks.push(flashMark.range(doc.line(n).from));
+      view.dispatch({ effects: flashEffect.of(Decoration.set(marks)) });
+      clearTimeout(this._flashT);
+      this._flashT = setTimeout(() => view.dispatch({ effects: flashEffect.of(Decoration.none) }), 1600);
+    },
     goTo(line, column = 0) {
       const l = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
       const pos = Math.min(l.from + column, l.to);

@@ -104,7 +104,11 @@ function needsShellEscape(mainAbs) {
 /** Paquetes o clases que LaTeX no encontró, para decir exactamente qué instalar. */
 function missingPackages(log) {
   const out = new Set();
-  for (const m of log.matchAll(/File `([^']+)\.(sty|cls)' not found/g)) out.add(m[1]);
+  for (const m of log.matchAll(/File `([^']+)\.(sty|cls|def|cfg|fd|clo)' not found/g)) out.add(m[1]);
+  // faltas que no dicen el nombre del paquete pero tienen uno conocido
+  if (/auto expansion is only possible with scalable fonts/.test(log)) out.add('cm-super'); // microtype + T1 sin fuentes Type 1
+  if (/Font T1\/cmr|ecrm\d+|tcrm\d+/.test(log) && /not loadable|Metric \(TFM\) file not found/.test(log)) out.add('cm-super');
+  if (/lmodern|lmr\w*\.fd|Font T1\/lmr/.test(log) && /not found|not loadable/.test(log)) out.add('lm');
   return [...out];
 }
 
@@ -142,10 +146,12 @@ function cancel(projectId) {
   return true;
 }
 
-async function compile({ projectId, projectDir, mainFile, engine: requested, settings, onOutput }) {
-  if (running.has(projectId)) throw new Error('Ya hay una compilación en curso para este proyecto');
+async function compileOnce({ projectId, projectDir, mainFile, engine: requested, settings, onOutput }) {
+  // si ya hay una compilación de este proyecto (p. ej. la de las miniaturas), esperar a que termine
+  while (running.has(projectId)) await running.get(projectId).done;
   const started = Date.now();
-  running.set(projectId, { child: null, cancelled: false });
+  let finish;
+  running.set(projectId, { child: null, cancelled: false, done: new Promise((r) => { finish = r; }) });
   const outDir = buildDir(projectId);
   try {
     if (!mainFile) return { ok: false, status: 'nomain', message: 'El proyecto no tiene un archivo .tex principal.' };
@@ -251,7 +257,66 @@ async function compile({ projectId, projectDir, mainFile, engine: requested, set
     };
   } finally {
     running.delete(projectId);
+    finish();
   }
+}
+
+// ---------------------------------------------------------------- paquetes faltantes
+
+const triedPackages = new Set(); // no reintentar en la misma sesión un paquete que no se pudo instalar
+let installQueue = Promise.resolve(); // MiKTeX no admite dos instalaciones a la vez
+
+/** Instala un paquete de MiKTeX para el usuario actual (no pide permisos de administrador). */
+function installPackage(name, settings, onOutput) {
+  const job = installQueue.then(() => new Promise((resolve) => {
+    onOutput?.(`\n$ miktex packages install ${name}\n`);
+    const child = spawn(texBin('miktex', settings), ['packages', 'install', name], { windowsHide: true });
+    let out = '';
+    const onData = (b) => { const s = b.toString(); out += s; onOutput?.(s); };
+    child.stdout.on('data', onData);
+    child.stderr.on('data', onData);
+    const timer = setTimeout(() => killTree(child), 4 * 60 * 1000);
+    child.on('error', () => { clearTimeout(timer); resolve(false); });
+    child.on('close', (code) => { clearTimeout(timer); resolve(code === 0 && !/unknown package|not found|error/i.test(out.replace(/security risk[^\n]*/gi, ''))); });
+  }));
+  installQueue = job.catch(() => {});
+  return job;
+}
+
+/**
+ * Compila. Si falla porque faltan paquetes y la distribución es MiKTeX, los instala
+ * automáticamente y vuelve a compilar una vez.
+ */
+async function compile(opts) {
+  const { settings, onOutput } = opts;
+  let r = await compileOnce(opts);
+  let total = r.duration || 0;
+  const installed = [], failed = [];
+  // hasta 8 rondas: un paquete instalado puede revelar otro que también falta (minted pide 4 o 5 en cadena)
+  for (let round = 0; round < 8; round++) {
+    if (!r.missing?.length || r.distro !== 'MiKTeX' || settings.autoInstallPackages === false) break;
+    const pending = r.missing.filter((p) => !triedPackages.has(p));
+    if (!pending.length) break;
+    onOutput?.(`\n[Folio] Faltan paquetes: ${pending.join(', ')}. Instalando automáticamente…\n`);
+    opts.onStatus?.(`Instalando ${pending.join(', ')}…`);
+    let any = false;
+    for (const p of pending) {
+      triedPackages.add(p);
+      if (await installPackage(p, settings, onOutput)) { installed.push(p); any = true; } else failed.push(p);
+    }
+    if (!any) break;
+    opts.onStatus?.('Compilando de nuevo…');
+    r = await compileOnce(opts);
+    total += r.duration || 0;
+  }
+  if (installed.length || failed.length) {
+    r.installed = installed;
+    const note = [installed.length ? `Se instalaron automáticamente: ${installed.join(', ')}.` : null,
+      failed.length ? `No se pudieron instalar automáticamente: ${failed.join(', ')}.` : null].filter(Boolean).join(' ');
+    r.message = r.missing?.length ? `${note} ${r.message || ''}`.trim() : note;
+    r.duration = total;
+  }
+  return r;
 }
 
 /** Ruta del último PDF compilado (si existe) sin recompilar. */

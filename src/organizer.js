@@ -616,7 +616,14 @@ export function createOrganizer(app) {
     const reviewN = projects().filter((p) => p.meta.status === 'revision').length;
 
     side.append(
-      h('div.side-brand', h('span.wordmark', 'Folio')),
+      h('div.side-brand',
+        h('span.wordmark', 'Folio'),
+        h('button.theme-btn', {
+          title: app.state.settings.theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+          'aria-label': 'Cambiar tema',
+          onclick: () => app.toggleTheme(),
+        }, icon(app.state.settings.theme === 'dark' ? 'sun' : 'moon')),
+      ),
       h('nav.side-nav',
         navItem('Todos los proyectos', 'layers', { kind: 'folder', rel: '' }, projects().length),
         navItem('Recientes', 'clock', { kind: 'recent' }),
@@ -643,10 +650,6 @@ export function createOrganizer(app) {
           'sep',
           { label: 'Hacer backup (formato Overleaf)…', icon: 'download', run: () => app.backup() },
         ], e.currentTarget) }, icon('folder', { size: 14 }), h('span', app.state.data.root.split(/[\\/]/).slice(-2).join('/'))),
-        h('button.theme-switch', {
-          title: app.state.settings.theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
-          onclick: () => app.toggleTheme(),
-        }, icon(app.state.settings.theme === 'dark' ? 'sun' : 'moon'), h('span', app.state.settings.theme === 'dark' ? 'Claro' : 'Oscuro')),
         iconButton('sliders', 'Ajustes', () => app.openSettings(), 'on-dark'),
       ),
     );
@@ -692,13 +695,6 @@ export function createOrganizer(app) {
     const sortBtn = h('button.tool', { onclick: (e) => menu(SORTS.map((o) => ({ label: o.label, checked: s.organizerSort === o.value, run: () => app.setSetting({ organizerSort: o.value }).then(renderMain) })), e.currentTarget, { align: 'end' }) },
       h('span', SORTS.find((o) => o.value === s.organizerSort)?.label || 'Ordenar'), icon('chevronDown', { size: 12 }));
 
-    const showToggle = segmented([
-      { value: 'all', label: 'Todo' },
-      { value: 'folders', label: 'Carpetas' },
-      { value: 'projects', label: 'Proyectos' },
-    ], st.show, (v) => { st.show = v; localStorage.setItem('folio.show', v); renderContent(); });
-    showToggle.classList.add('show-filter');
-
     const viewToggle = segmented([{ value: 'grid', icon: 'grid', title: 'Galería' }, { value: 'list', icon: 'list', title: 'Lista' }], s.organizerView, (v) => app.setSetting({ organizerView: v }).then(renderContent));
     viewToggle.classList.add('view-toggle');
 
@@ -712,7 +708,6 @@ export function createOrganizer(app) {
         subEl,
         h('div.head-tools',
           h('label.search', icon('search'), searchInput),
-          showToggle,
           sortBtn,
           viewToggle,
           h('button.btn.btn-primary.btn-new', { onclick: (e) => newMenu(e.currentTarget) }, icon('plus'), h('span', 'Nuevo')),
@@ -745,11 +740,19 @@ export function createOrganizer(app) {
     const list = s.organizerView === 'list';
 
     // línea de conteo
+    // Pestañas con conteo: Todo · Carpetas · Proyectos (hacen de filtro y de resumen a la vez)
     clear(subEl);
-    const counts = [view.folders.length ? plural(view.folders.length, 'carpeta', 'carpetas') : null, view.projects.length || !view.folders.length ? plural(view.projects.length, 'proyecto', 'proyectos') : null];
+    const saved = st.show; st.show = 'all';
+    const full = currentView();
+    st.show = saved;
+    const tab = (value, label, n) => h(`button.ftab${st.show === value ? '.on' : ''}`, {
+      onclick: () => { st.show = value; localStorage.setItem('folio.show', value); renderContent(); },
+    }, label, n != null ? h('span.ftab-n', String(n)) : null);
     append(subEl, [
-      h('span', [view.subtitle, ...counts].filter(Boolean).join(' · ')),
-      view.hiddenByFilter ? h('span.muted', view.hiddenByFilter) : null,
+      view.subtitle ? h('span.head-query', view.subtitle) : null,
+      full.folders.length
+        ? h('div.ftabs', tab('all', 'Todo', full.folders.length + full.projects.length), tab('folders', 'Carpetas', full.folders.length), tab('projects', 'Proyectos', full.projects.length))
+        : h('span', plural(full.projects.length, 'proyecto', 'proyectos')),
       view.hiddenArchived && st.show !== 'folders' ? h('button.linkish', { onclick: () => { st.showArchived = !st.showArchived; renderContent(); } }, st.showArchived ? 'Ocultar archivados' : `Mostrar ${plural(view.hiddenArchived, 'archivado', 'archivados')}`) : null,
     ]);
     // aviso de miniaturas faltantes en esta carpeta
