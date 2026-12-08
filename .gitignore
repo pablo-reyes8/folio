@@ -1,0 +1,15 @@
+# Dependencias y builds
+node_modules/
+dist/
+release/
+
+# Tus proyectos NO van al repositorio: se respaldan con el backup en formato Overleaf.
+proyectos/
+proyectos-*/
+*.zip
+
+# Sistema
+desktop.ini
+Thumbs.db
+.DS_Store
+*.log

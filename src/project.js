@@ -1,0 +1,966 @@
+// Vista de proyecto: archivos | editor | PDF, como Overleaf pero local.
+import { h, append, clear, debounce, ext, basename, dirname, formatSize, collator, timeAgo } from './lib/dom.js';
+import { icon, fileIcon } from './lib/icons.js';
+import { toast, errorToast, modal, prompt, confirm, menu, iconButton } from './lib/ui.js';
+import { createEditor } from './editor.js';
+import { createPdfView, renderThumbnail } from './pdfview.js';
+
+const api = window.folio;
+const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp']);
+const TEXT_EXT = new Set(['tex', 'bib', 'sty', 'cls', 'bst', 'bbx', 'cbx', 'txt', 'md', 'csv', 'tsv', 'json', 'dat', 'py', 'r', 'm', 'do', 'jl',
+  'yaml', 'yml', 'toml', 'ltx', 'dtx', 'ins', 'lua', 'tikz', 'pgf', 'def', 'cfg', 'clo', 'log', 'gitignore', 'bbl', 'csl', 'xml', 'html', 'css', 'js']);
+
+function kindOf(path) {
+  const e = ext(path);
+  if (e === 'json' && /(^|\/)conversations\//.test(path)) return 'chat';
+  if (IMAGE_EXT.has(e)) return 'image';
+  if (e === 'pdf') return 'pdf';
+  if (TEXT_EXT.has(e) || !path.includes('.')) return 'text';
+  return 'binary';
+}
+
+export function createProjectView(app, projectId) {
+  const S = app.state.settings;
+  const lsKey = (k) => `folio.p.${projectId}.${k}`;
+  const st = {
+    project: null,
+    files: [],
+    expanded: new Set(JSON.parse(localStorage.getItem(lsKey('expanded')) || '[]')),
+    tabs: [],            // { path, kind, dirty, savedText }
+    active: null,
+    compiling: false,
+    result: null,
+    showLog: false,
+    logTab: 'problems',
+    rawOutput: '',
+    pdfInfo: { zoom: 1, page: 1, pages: 0 },
+    selectedPath: null,
+    data: { labels: [], citations: [], images: [], texFiles: [], bibFiles: [] },
+    saving: 0,
+    disposed: false,
+  };
+
+  // ------------------------------------------------------------ esqueleto
+
+  const root = h('div.proj');
+  const topbar = h('header.proj-top');
+  const filesPane = h('aside.files-pane');
+  const centerPane = h('section.center-pane');
+  const pdfPane = h('section.pdf-pane');
+  const rz1 = h('div.resizer', { title: 'Arrastra para cambiar el ancho' });
+  const rz2 = h('div.resizer', { title: 'Arrastra para cambiar el ancho' });
+  const body = h('div.proj-body', filesPane, rz1, centerPane, rz2, pdfPane);
+  root.append(topbar, body);
+
+  const widths = JSON.parse(localStorage.getItem('folio.paneWidths') || '{"files":250,"pdf":0}');
+  const applyWidths = () => {
+    filesPane.style.width = widths.files + 'px';
+    pdfPane.style.width = widths.pdf ? widths.pdf + 'px' : '46%';
+  };
+  applyWidths();
+  // Barras para cambiar el ancho de los paneles. Sin medir el DOM en cada movimiento y con un
+  // solo cambio por cuadro (requestAnimationFrame); una capa transparente mantiene el cursor.
+  makeResizer(rz1, () => widths.files, (start, dx) => { widths.files = Math.max(170, Math.min(480, start + dx)); });
+  makeResizer(rz2, () => pdfPane.getBoundingClientRect().width, (start, dx) => { widths.pdf = Math.max(280, Math.min(body.clientWidth - widths.files - 320, start - dx)); });
+  function makeResizer(el, getStart, onMove) {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      el.setPointerCapture(e.pointerId);
+      const x0 = e.clientX;
+      const start = getStart();
+      const shield = h('div.resize-shield');
+      document.body.append(shield);
+      el.classList.add('active');
+      let frame = 0, lastX = x0;
+      const move = (ev) => {
+        lastX = ev.clientX;
+        if (frame) return;
+        frame = requestAnimationFrame(() => { frame = 0; onMove(start, lastX - x0); applyWidths(); });
+      };
+      const up = () => {
+        el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+        cancelAnimationFrame(frame);
+        onMove(start, lastX - x0); applyWidths();
+        shield.remove();
+        el.classList.remove('active');
+        localStorage.setItem('folio.paneWidths', JSON.stringify(widths));
+      };
+      el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    });
+    el.addEventListener('dblclick', () => { widths.files = 250; widths.pdf = 0; applyWidths(); localStorage.setItem('folio.paneWidths', JSON.stringify(widths)); });
+  }
+
+  // ------------------------------------------------------------ editor + visores
+
+  const editor = createEditor({
+    dark: S.theme === 'dark', fontSize: S.editorFontSize, wrap: S.wrapLines,
+    getProjectData: () => st.data,
+    onChange: () => onEdit(),
+    onSave: () => { saveAll().then(() => compile()); },
+    onCompile: () => compile(),
+    onSyncToPdf: () => syncToPdf(),
+    onDefinition: (pos) => goToDefinition(pos),
+    onContextMenu: (e, pos) => editorMenu(e, pos),
+  });
+  const editorHost = h('div.editor-host', editor.view.dom);
+
+  // ------------------------------------------------------------ barra de formato (como Overleaf)
+
+  const fmt = (ic, title, cmd) => iconButton(ic, title, () => editor.exec(cmd));
+  const fmtBar = h('div.fmt-bar',
+    fmt('bold', 'Negrita (Ctrl B)', 'bold'),
+    fmt('italic', 'Cursiva (Ctrl I)', 'italic'),
+    h('span.fmt-sep'),
+    h('button.tool.fmt-menu', { title: 'Título de sección', onclick: (e) => menu([
+      { label: 'Sección', hint: '\\section', run: () => editor.exec('section') },
+      { label: 'Subsección', hint: '\\subsection', run: () => editor.exec('subsection') },
+      { label: 'Subsubsección', hint: '\\subsubsection', run: () => editor.exec('subsubsection') },
+      { label: 'Párrafo', hint: '\\paragraph', run: () => editor.exec('paragraph') },
+    ], e.currentTarget) }, icon('heading'), icon('chevronDown', { size: 10 })),
+    fmt('listUl', 'Lista con viñetas', 'itemize'),
+    fmt('listOl', 'Lista numerada', 'enumerate'),
+    h('span.fmt-sep'),
+    h('button.tool.fmt-menu', { title: 'Matemática', onclick: (e) => menu([
+      { label: 'En línea', hint: '$…$', run: () => editor.exec('inlineMath') },
+      { label: 'Ecuación numerada', hint: 'equation', run: () => editor.exec('displayMath') },
+    ], e.currentTarget) }, icon('math'), icon('chevronDown', { size: 10 })),
+    fmt('table', 'Insertar tabla', 'table'),
+    fmt('image', 'Insertar figura', 'figure'),
+    h('span.fmt-sep'),
+    fmt('link', 'Enlace (\\href)', 'href'),
+    fmt('quote', 'Cita bibliográfica (\\cite)', 'cite'),
+    h('button.tool.fmt-text', { title: 'Referencia cruzada (\\ref)', onclick: () => editor.exec('ref') }, '\\ref'),
+    fmt('comment', 'Comentar o descomentar (Ctrl /)', 'comment'),
+    h('div.spacer'),
+    h('button.tool.fmt-sync', { title: 'Ir a esta posición en el PDF (Ctrl Alt →)', onclick: () => syncToPdf() }, h('span', 'Ver en el PDF'), icon('arrowRight', { size: 13 })),
+  );
+  const viewerHost = h('div.viewer-host');
+  const tabsEl = h('div.tabs');
+  const centerEmpty = h('div.center-empty');
+  centerPane.append(tabsEl, fmtBar, editorHost, viewerHost, centerEmpty);
+
+  const pdfView = createPdfView({
+    onDoubleClick: (pos) => syncFromPdf(pos),
+    onState: (s) => { st.pdfInfo = s; renderPdfState(); },
+  });
+  const pdfBar = h('div.pdf-bar');
+  const logEl = h('div.log-panel');
+  const pdfEmpty = h('div.pdf-empty');
+  pdfPane.append(pdfBar, pdfView.el, logEl, pdfEmpty);
+
+  let fileViewer = null; // createPdfView para PDFs del proyecto
+
+  // ------------------------------------------------------------ carga
+
+  async function load() {
+    try {
+      const p = await api.call('project:open', projectId);
+      st.project = p;
+      st.files = p.files;
+      app.setTitlebar('project');
+      render();
+      api.call('project:watch', projectId);
+      // abrir el archivo principal y el último PDF
+      const lastTabs = JSON.parse(localStorage.getItem(lsKey('tabs')) || 'null');
+      const toOpen = (lastTabs?.tabs || []).filter((t) => st.files.some((f) => f.path === t));
+      if (toOpen.length) { for (const t of toOpen) await openFile(t, { background: true }); await openFile(lastTabs.active && toOpen.includes(lastTabs.active) ? lastTabs.active : toOpen[0]); }
+      else if (p.mainFile) await openFile(p.mainFile);
+      const last = await api.call('compile:lastPdf', projectId);
+      if (last) { pdfView.load(last, { keepPosition: false }); renderPdfState(); }
+      else if (p.mainFile) compile(); // primera vez: compilar para ver el PDF
+      collectProjectData();
+    } catch (e) {
+      errorToast(e);
+      app.showOrganizer();
+    }
+  }
+
+  // ------------------------------------------------------------ barra superior
+
+  function renderTop() {
+    clear(topbar);
+    const p = st.project;
+    if (!p) return;
+    const folderParts = p.parent ? p.parent.split('/') : [];
+    const r = st.result;
+    let status = '';
+    if (st.compiling) status = 'Compilando…';
+    else if (r) {
+      if (r.status === 'success') status = `Compilado en ${(r.duration / 1000).toFixed(1)} s`;
+      else if (r.status === 'errors') status = `${r.errors.length} ${r.errors.length === 1 ? 'error' : 'errores'}`;
+      else if (r.status === 'failure') status = 'No se pudo compilar';
+      else if (r.status === 'cancelled') status = 'Cancelado';
+      else if (r.message) status = r.message;
+    }
+    const saveState = st.saving ? 'Guardando…' : st.tabs.some((t) => t.dirty) ? 'Sin guardar' : '';
+    const engineLabel = { pdflatex: 'pdfLaTeX', xelatex: 'XeLaTeX', lualatex: 'LuaLaTeX' };
+    const engine = p.meta.compiler || null;
+
+    topbar.append(
+      h('div.top-left',
+        h('button.back', { title: 'Volver al organizador (Alt ←)', onclick: () => leave() }, icon('arrowLeft'), h('span', 'Proyectos')),
+        h('div.top-crumbs',
+          folderParts.map((part, i) => [h('button.crumb', { onclick: () => leave(folderParts.slice(0, i + 1).join('/')) }, part), icon('chevronRight', { size: 12 })]),
+          h('span.top-name', p.name),
+        ),
+        saveState ? h('span.save-state', saveState) : null,
+      ),
+      h('div.top-right',
+        status ? h(`button.compile-status${r && r.status !== 'success' && !st.compiling ? '.bad' : ''}`, { onclick: () => toggleLog(true), title: 'Ver registro' }, status) : null,
+        h('div.split',
+          st.compiling
+            ? h('button.btn.btn-primary.compile-btn', { onclick: () => api.call('compile:cancel', projectId) }, h('span.spinner'), h('span', 'Detener'))
+            : h('button.btn.btn-primary.compile-btn', { onclick: () => saveAll().then(() => compile()), title: 'Compilar (Ctrl+Enter / Ctrl+S)' }, icon('play', { size: 12 }), h('span', 'Compilar')),
+          h('button.btn.btn-primary.split-more', { title: 'Opciones de compilación', onclick: (e) => menu([
+            { heading: 'Motor' },
+            { label: 'Automático', checked: !engine, run: () => setEngine(null) },
+            ...['pdflatex', 'xelatex', 'lualatex'].map((x) => ({ label: engineLabel[x], checked: engine === x, run: () => setEngine(x) })),
+            'sep',
+            { heading: 'Archivo principal' },
+            ...(st.files.filter((f) => f.type === 'file' && ext(f.path) === 'tex').map((f) => ({ label: f.path, checked: f.path === p.mainFile, run: () => setMain(f.path) }))),
+            'sep',
+            { label: 'Compilar al dejar de escribir', checked: app.state.settings.autoCompile, run: () => app.setSetting({ autoCompile: !app.state.settings.autoCompile }).then(renderTop) },
+          ], e.currentTarget, { align: 'end' }) }, icon('chevronDown', { size: 12 })),
+        ),
+        iconButton('download', 'Guardar PDF como…', () => api.call('compile:savePdf', projectId).then((f) => f && toast('PDF guardado')).catch(errorToast)),
+        iconButton('external', 'Abrir carpeta del proyecto', () => api.call('project:reveal', projectId, '')),
+      ),
+    );
+  }
+
+  async function setEngine(engine) {
+    st.project.meta = await api.call('project:setMeta', projectId, { compiler: engine });
+    renderTop();
+    compile();
+  }
+  async function setMain(path) {
+    st.project.meta = await api.call('project:setMeta', projectId, { mainFile: path });
+    st.project.mainFile = path;
+    renderTop(); renderTree();
+    toast(`Archivo principal: ${path}`);
+    compile();
+  }
+
+  // ------------------------------------------------------------ árbol de archivos
+
+  function buildTree() {
+    const rootNode = { name: '', path: '', type: 'dir', children: [] };
+    const map = new Map([['', rootNode]]);
+    const sorted = [...st.files].sort((a, b) => a.path.split('/').length - b.path.split('/').length);
+    for (const f of sorted) {
+      const parent = map.get(dirname(f.path)) || rootNode;
+      const node = { ...f, name: basename(f.path), children: f.type === 'dir' ? [] : null };
+      parent.children.push(node);
+      if (f.type === 'dir') map.set(f.path, node);
+    }
+    const sortRec = (n) => {
+      n.children?.sort((a, b) => (a.type === b.type ? collator.compare(a.name, b.name) : a.type === 'dir' ? -1 : 1));
+      n.children?.forEach(sortRec);
+    };
+    sortRec(rootNode);
+    return rootNode;
+  }
+
+  const treeEl = h('div.ftree');
+  function renderFilesPane() {
+    clear(filesPane);
+    filesPane.append(
+      h('div.files-head',
+        h('span.files-title', 'Archivos'),
+        h('div.files-tools',
+          iconButton('filePlus', 'Nuevo archivo', () => newFile(targetDir())),
+          iconButton('folderPlus', 'Nueva carpeta', () => newDir(targetDir())),
+          iconButton('upload', 'Subir archivos', () => upload(targetDir(), 'files')),
+          iconButton('uploadFolder', 'Subir carpeta completa', () => upload(targetDir(), 'folder')),
+        ),
+      ),
+      treeEl,
+      h('div.files-foot',
+        h('span', `${st.files.filter((f) => f.type === 'file').length} archivos`),
+        h('button.linkish', { onclick: () => quickOpen() }, 'Ctrl P para buscar'),
+      ),
+    );
+    renderTree();
+  }
+
+  function targetDir() {
+    const sel = st.selectedPath;
+    if (!sel) return '';
+    const f = st.files.find((x) => x.path === sel);
+    return f?.type === 'dir' ? sel : dirname(sel);
+  }
+
+  function renderTree() {
+    clear(treeEl);
+    const tree = buildTree();
+    const main = st.project?.mainFile;
+    const draw = (node, depth) => {
+      for (const n of node.children) {
+        const isDir = n.type === 'dir';
+        const open = st.expanded.has(n.path);
+        const tab = st.tabs.find((t) => t.path === n.path);
+        const row = h(`div.frow${st.selectedPath === n.path ? '.sel' : ''}${st.active === n.path ? '.active' : ''}${n.path === main ? '.main' : ''}`, {
+          style: { paddingLeft: 10 + depth * 14 + 'px' },
+          title: n.path + (n.size != null ? ` · ${formatSize(n.size)}` : ''),
+          onclick: () => {
+            st.selectedPath = n.path;
+            if (isDir) { if (open) st.expanded.delete(n.path); else st.expanded.add(n.path); saveExpanded(); renderTree(); }
+            else openFile(n.path);
+          },
+          oncontextmenu: (e) => { e.preventDefault(); st.selectedPath = n.path; renderTree(); fileMenu(n, { x: e.clientX, y: e.clientY }); },
+        },
+          isDir ? icon(open ? 'chevronDown' : 'chevronRight', { size: 12, cls: 'twist' }) : h('span.twist-space'),
+          icon(isDir ? (open ? 'folderOpen' : 'folder') : fileIcon(n.name)),
+          h('span.frow-name', n.name),
+          n.path === main ? h('span.frow-badge', 'principal') : null,
+          tab?.dirty ? h('span.dirty-dot') : null,
+        );
+        // mover dentro del árbol / subir desde el Explorador
+        row.draggable = true;
+        row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-folio-file', n.path); e.dataTransfer.effectAllowed = 'move'; });
+        fileDropTarget(row, isDir ? n.path : dirname(n.path));
+        treeEl.append(row);
+        if (isDir && open) draw(n, depth + 1);
+      }
+    };
+    draw(tree, 0);
+    fileDropTarget(treeEl, '');
+  }
+  const saveExpanded = () => localStorage.setItem(lsKey('expanded'), JSON.stringify([...st.expanded]));
+
+  function fileDropTarget(el, destDir) {
+    el.addEventListener('dragover', (e) => {
+      const types = [...e.dataTransfer.types];
+      if (!types.includes('application/x-folio-file') && !types.includes('Files')) return;
+      e.preventDefault(); e.stopPropagation();
+      el.classList.add('drop-over');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('drop-over'));
+    el.addEventListener('drop', async (e) => {
+      e.preventDefault(); e.stopPropagation();
+      el.classList.remove('drop-over');
+      const from = e.dataTransfer.getData('application/x-folio-file');
+      if (from) {
+        const to = (destDir ? destDir + '/' : '') + basename(from);
+        if (to === from || destDir === from || destDir.startsWith(from + '/')) return;
+        renamePath(from, to);
+      } else if (e.dataTransfer.files.length) {
+        const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean);
+        try {
+          const done = await api.call('project:upload', projectId, destDir, paths);
+          if (destDir) st.expanded.add(destDir);
+          await refreshFiles();
+          toast(`${done.length} ${done.length === 1 ? 'elemento subido' : 'elementos subidos'}`);
+        } catch (err) { errorToast(err); }
+      }
+    });
+  }
+
+  function fileMenu(n, at) {
+    const isDir = n.type === 'dir';
+    const dir = isDir ? n.path : dirname(n.path);
+    menu([
+      !isDir ? { label: 'Abrir', icon: 'fileText', run: () => openFile(n.path) } : null,
+      !isDir && ext(n.path) === 'tex' && n.path !== st.project.mainFile ? { label: 'Usar como archivo principal', icon: 'pin', run: () => setMain(n.path) } : null,
+      { label: 'Renombrar…', icon: 'edit', run: () => renameDialog(n) },
+      { label: 'Mover a…', icon: 'move', run: () => moveDialog(n) },
+      'sep',
+      { label: 'Nuevo archivo aquí…', icon: 'filePlus', run: () => newFile(dir) },
+      { label: 'Nueva carpeta aquí…', icon: 'folderPlus', run: () => newDir(dir) },
+      { label: 'Subir archivos aquí…', icon: 'upload', run: () => upload(dir, 'files') },
+      'sep',
+      !isDir ? { label: 'Abrir con la app predeterminada', icon: 'external', run: () => api.call('project:openExternal', projectId, n.path) } : null,
+      { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('project:reveal', projectId, n.path) },
+      'sep',
+      { label: 'Eliminar…', icon: 'trash', danger: true, run: () => deletePath(n) },
+    ], at);
+  }
+
+  async function refreshFiles() {
+    try {
+      st.files = await api.call('project:files', projectId);
+      renderFilesPane();
+    } catch (e) { errorToast(e); }
+  }
+
+  async function newFile(dir) {
+    const name = await prompt({ title: 'Nuevo archivo', label: dir ? `En ${dir}/` : 'En la raíz del proyecto', placeholder: 'seccion.tex', value: '.tex', okText: 'Crear', hint: 'Puedes crear .tex, .bib, .sty, .md, .txt…' });
+    if (!name) return;
+    const path = (dir ? dir + '/' : '') + name;
+    try {
+      await api.call('project:createFile', projectId, path, '');
+      if (dir) st.expanded.add(dir);
+      await refreshFiles();
+      openFile(path);
+    } catch (e) { errorToast(e); }
+  }
+  async function newDir(dir) {
+    const name = await prompt({ title: 'Nueva carpeta', label: dir ? `En ${dir}/` : 'En la raíz del proyecto', placeholder: 'figuras', okText: 'Crear' });
+    if (!name) return;
+    const path = (dir ? dir + '/' : '') + name;
+    try { await api.call('project:createDir', projectId, path); st.expanded.add(path); if (dir) st.expanded.add(dir); saveExpanded(); await refreshFiles(); } catch (e) { errorToast(e); }
+  }
+  async function upload(dir, kind) {
+    try {
+      const done = await api.call('project:uploadDialog', projectId, dir, kind);
+      if (!done.length) return;
+      if (dir) st.expanded.add(dir);
+      await refreshFiles();
+      toast(`${done.length} ${done.length === 1 ? 'elemento subido' : 'elementos subidos'}`);
+      collectProjectData();
+    } catch (e) { errorToast(e); }
+  }
+  async function renameDialog(n) {
+    const name = await prompt({ title: 'Renombrar', value: n.name, okText: 'Renombrar', selectBase: n.type !== 'dir' });
+    if (!name || name === n.name) return;
+    renamePath(n.path, (dirname(n.path) ? dirname(n.path) + '/' : '') + name);
+  }
+  async function moveDialog(n) {
+    const dirs = ['', ...st.files.filter((f) => f.type === 'dir' && f.path !== n.path && !f.path.startsWith(n.path + '/')).map((f) => f.path)];
+    const sel = h('select.select', dirs.map((d) => h('option', { value: d, selected: d === dirname(n.path) }, d || '(raíz del proyecto)')));
+    const dest = await modal({ title: `Mover “${n.name}”`, body: [h('label.field-label', 'Carpeta de destino'), sel], actions: [{ label: 'Cancelar' }, { label: 'Mover', primary: true, getValue: () => sel.value }] });
+    if (dest === null || dest === undefined || dest === dirname(n.path)) return;
+    renamePath(n.path, (dest ? dest + '/' : '') + n.name);
+  }
+  async function renamePath(from, to) {
+    await saveAll();
+    try {
+      await api.call('project:rename', projectId, from, to);
+      for (const t of st.tabs) {
+        if (t.path === from || t.path.startsWith(from + '/')) {
+          const np = to + t.path.slice(from.length);
+          editor.rename(t.path, np);
+          if (st.active === t.path) st.active = np;
+          t.path = np;
+        }
+      }
+      if (st.project.mainFile === from) st.project.mainFile = to;
+      st.selectedPath = to;
+      await refreshFiles();
+      renderTabs(); persistTabs();
+    } catch (e) { errorToast(e); }
+  }
+  async function deletePath(n) {
+    const ok = await confirm({ title: `¿Eliminar “${n.name}”?`, message: n.type === 'dir' ? 'La carpeta y todo su contenido van a la Papelera de reciclaje.' : 'El archivo va a la Papelera de reciclaje.', okText: 'Eliminar', danger: true });
+    if (!ok) return;
+    try {
+      await api.call('project:delete', projectId, n.path);
+      for (const t of [...st.tabs]) if (t.path === n.path || t.path.startsWith(n.path + '/')) closeTab(t.path, true);
+      await refreshFiles();
+    } catch (e) { errorToast(e); }
+  }
+
+  // ------------------------------------------------------------ pestañas y apertura de archivos
+
+  async function openFile(path, { background = false, line } = {}) {
+    let tab = st.tabs.find((t) => t.path === path);
+    if (!tab) {
+      tab = { path, kind: kindOf(path), dirty: false, savedText: null };
+      if (tab.kind === 'text') {
+        try { tab.savedText = await api.call('project:read', projectId, path); } catch (e) { errorToast(e); return; }
+      }
+      st.tabs.push(tab);
+    }
+    if (background) { renderTabs(); return; }
+    st.active = path;
+    st.selectedPath = path;
+    for (const part of dirname(path).split('/').reduce((acc, p) => [...acc, acc.length ? acc[acc.length - 1] + '/' + p : p], []).filter(Boolean)) st.expanded.add(part);
+    showActive();
+    if (line && tab.kind === 'text') editor.goTo(line);
+    renderTabs(); renderTree(); persistTabs();
+  }
+
+  function showActive() {
+    const tab = st.tabs.find((t) => t.path === st.active);
+    editorHost.hidden = !(tab && tab.kind === 'text');
+    fmtBar.hidden = !(tab && tab.kind === 'text' && /\.(tex|ltx|sty|cls)$/i.test(tab.path));
+    viewerHost.hidden = !(tab && tab.kind !== 'text');
+    centerEmpty.hidden = !!tab;
+    if (!tab) { editor.detach(); clear(centerEmpty).append(h('div.center-empty-inner', h('p', 'Abre un archivo del panel izquierdo'), h('p.muted', 'Ctrl P busca archivos por nombre'))); return; }
+    if (tab.kind === 'text') { editor.open(tab.path, tab.savedText); return; }
+    editor.detach();
+    clear(viewerHost);
+    fileViewer?.reset(); fileViewer = null;
+    const url = `folio://project/${projectId}/${tab.path.split('/').map(encodeURIComponent).join('/')}`;
+    const f = st.files.find((x) => x.path === tab.path);
+    if (tab.kind === 'image') {
+      viewerHost.append(h('div.image-view', h('img', { src: url + `?v=${f?.mtime || 0}`, alt: tab.path, draggable: false }), h('div.image-meta', `${basename(tab.path)} · ${formatSize(f?.size || 0)}`)));
+    } else if (tab.kind === 'pdf') {
+      fileViewer = createPdfView({});
+      viewerHost.append(h('div.file-pdf', fileViewer.el));
+      fileViewer.load(url + `?v=${f?.mtime || 0}`, { keepPosition: false });
+    } else if (tab.kind === 'chat') {
+      renderConversation(tab.path);
+    } else {
+      viewerHost.append(h('div.binary-view',
+        icon('file', { size: 28 }),
+        h('p.binary-name', basename(tab.path)),
+        h('p.muted', `${formatSize(f?.size || 0)} · este tipo de archivo no se puede mostrar aquí`),
+        h('button.btn', { onclick: () => api.call('project:openExternal', projectId, tab.path) }, 'Abrir con la app predeterminada')));
+    }
+  }
+
+  async function renderConversation(path) {
+    let data;
+    try { data = JSON.parse(await api.call('project:read', projectId, path)); } catch { viewerHost.append(h('div.binary-view', h('p', 'No se pudo leer la conversación'))); return; }
+    const items = (data.items || data.messages || []).filter((i) => (i.type || 'message') === 'message');
+    const textOf = (c) => (Array.isArray(c) ? c.map((x) => x.text || '').join('\n') : String(c || ''));
+    viewerHost.append(h('div.chat-view',
+      h('div.chat-head', h('h3', 'Conversación de Prism'), h('p.muted', `${items.length} mensajes · solo lectura`)),
+      items.map((m) => h(`div.msg.${m.role === 'user' ? 'me' : 'ai'}`, h('div.msg-role', m.role === 'user' ? 'Tú' : 'Asistente'), h('div.msg-text', miniMarkdown(textOf(m.content))))),
+    ));
+  }
+
+  /** Markdown mínimo y seguro para las conversaciones: **negrita** y `código`. */
+  function miniMarkdown(text) {
+    const out = [];
+    for (const part of text.split(/(`[^`\n]+`|\*\*[^*\n]+\*\*)/g)) {
+      if (!part) continue;
+      if (part.startsWith('`') && part.endsWith('`') && part.length > 2) out.push(h('code', part.slice(1, -1)));
+      else if (part.startsWith('**') && part.endsWith('**') && part.length > 4) out.push(h('strong', part.slice(2, -2)));
+      else out.push(part);
+    }
+    return out;
+  }
+
+  function renderTabs() {
+    clear(tabsEl);
+    for (const t of st.tabs) {
+      const el = h(`div.tab${t.path === st.active ? '.on' : ''}`, {
+        title: t.path,
+        onclick: () => { if (st.active !== t.path) openFile(t.path); },
+        onauxclick: (e) => { if (e.button === 1) closeTab(t.path); },
+        oncontextmenu: (e) => { e.preventDefault(); menu([
+          { label: 'Cerrar', run: () => closeTab(t.path) },
+          { label: 'Cerrar las demás', run: () => st.tabs.filter((x) => x.path !== t.path).forEach((x) => closeTab(x.path)) },
+          { label: 'Mostrar en el árbol', run: () => { st.selectedPath = t.path; renderTree(); } },
+        ], { x: e.clientX, y: e.clientY }); },
+      },
+        icon(fileIcon(t.path), { size: 13 }),
+        h('span.tab-name', basename(t.path)),
+        h('button.tab-x', { title: 'Cerrar (Ctrl W)', onclick: (e) => { e.stopPropagation(); closeTab(t.path); } }, t.dirty ? h('span.dirty-dot') : icon('x', { size: 11 })),
+      );
+      tabsEl.append(el);
+    }
+    tabsEl.querySelector('.tab.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  async function closeTab(path, force = false) {
+    const i = st.tabs.findIndex((t) => t.path === path);
+    if (i < 0) return;
+    const t = st.tabs[i];
+    if (t.dirty && !force) await saveTab(t);
+    st.tabs.splice(i, 1);
+    editor.forget(path);
+    if (st.active === path) {
+      const next = st.tabs[i] || st.tabs[i - 1];
+      st.active = next?.path || null;
+      showActive();
+    }
+    renderTabs(); renderTree(); persistTabs();
+  }
+
+  const persistTabs = debounce(() => localStorage.setItem(lsKey('tabs'), JSON.stringify({ tabs: st.tabs.map((t) => t.path), active: st.active })), 300);
+
+  // ------------------------------------------------------------ guardar
+
+  const autosave = debounce(() => saveAll(), 700);
+  const autoCompile = debounce(() => { if (app.state.settings.autoCompile) saveAll().then(() => compile()); }, 2200);
+
+  function onEdit() {
+    const t = st.tabs.find((x) => x.path === editor.path);
+    if (!t) return;
+    if (!t.dirty) { t.dirty = true; renderTabs(); renderTree(); renderTop(); }
+    autosave();
+    autoCompile();
+  }
+
+  async function saveTab(t) {
+    const text = editor.textOf(t.path);
+    if (text == null || text === t.savedText) { t.dirty = false; return; }
+    st.saving++;
+    try {
+      await api.call('project:write', projectId, t.path, text);
+      t.savedText = text;
+      t.dirty = editor.textOf(t.path) !== text;
+    } catch (e) { errorToast(e); }
+    st.saving--;
+  }
+
+  async function saveAll() {
+    autosave.cancel();
+    const dirty = st.tabs.filter((t) => t.dirty);
+    if (!dirty.length) return;
+    await Promise.all(dirty.map(saveTab));
+    renderTabs(); renderTree(); renderTop();
+    collectProjectDataSoon();
+  }
+
+  // ------------------------------------------------------------ compilar
+
+  async function compile() {
+    if (st.compiling || st.disposed) return;
+    if (!st.project?.mainFile) { toast('Este proyecto no tiene archivo .tex principal', { kind: 'error' }); return; }
+    st.compiling = true;
+    st.rawOutput = '';
+    renderTop();
+    renderPdfState();
+    let r;
+    try { r = await api.call('compile:run', projectId, {}); }
+    catch (e) { r = { ok: false, status: 'failure', message: e.message, errors: [{ level: 'error', message: e.message }], warnings: [], typesetting: [] }; }
+    st.compiling = false;
+    if (st.disposed) return;
+    st.result = r;
+    if (r.pdfUrl) {
+      await pdfView.load(r.pdfUrl, { keepPosition: true });
+      updateThumbnail(r.pdfUrl);
+    }
+    if (r.status === 'notex' || r.status === 'nomain') toast(r.message, { kind: 'error' });
+    if ((r.status === 'failure' || (r.errors?.length && !r.pdfUrl))) toggleLog(true);
+    renderTop(); renderPdfState(); renderLog();
+  }
+
+  async function updateThumbnail(url) {
+    try {
+      const data = await renderThumbnail(url, 420);
+      await api.call('compile:saveThumb', projectId, data);
+      app.thumbUpdated(projectId);
+    } catch { /* no es crítico */ }
+  }
+
+  const offOutput = api.on('compile:output', ({ id, chunk }) => {
+    if (id !== projectId) return;
+    st.rawOutput += chunk;
+    if (st.showLog && st.logTab === 'raw') { const pre = logEl.querySelector('.raw-log'); if (pre) { pre.textContent = st.rawOutput; pre.scrollTop = pre.scrollHeight; } }
+  });
+
+  // ------------------------------------------------------------ PDF y registro
+
+  function renderPdfBar() {
+    clear(pdfBar);
+    const r = st.result;
+    const nErr = r?.errors?.length || 0;
+    const nWarn = (r?.warnings?.length || 0);
+    pdfBar.append(
+      h('div.pdf-bar-left',
+        h(`button.tool.log-toggle${st.showLog ? '.on' : ''}`, { onclick: () => toggleLog(), title: 'Registro y errores' },
+          icon('log'), h('span', 'Registro'),
+          nErr ? h('span.count.bad', String(nErr)) : nWarn ? h('span.count', String(nWarn)) : null),
+      ),
+      h('div.pdf-bar-right',
+        st.pdfInfo.pages ? h('span.page-ind', `${st.pdfInfo.page} / ${st.pdfInfo.pages}`) : null,
+        iconButton('locate', 'Ir en el PDF a la posición del cursor (Ctrl Alt →)', () => syncToPdf()),
+        iconButton('zoomOut', 'Alejar', () => pdfView.zoomOut()),
+        h('button.tool.zoom-pct', { onclick: (e) => menu([
+          { label: 'Ajustar al ancho', run: () => pdfView.fit() },
+          'sep',
+          ...[50, 75, 100, 125, 150, 200].map((z) => ({ label: z + ' %', run: () => pdfView.setZoomPercent(z) })),
+        ], e.currentTarget, { align: 'end' }) }, Math.round((st.pdfInfo.zoom || 1) * 100) + ' %'),
+        iconButton('zoomIn', 'Acercar', () => pdfView.zoomIn()),
+      ),
+    );
+  }
+
+  function renderPdfState() {
+    const has = pdfView.hasDoc;
+    pdfView.el.hidden = st.showLog || !has;
+    logEl.hidden = !st.showLog;
+    pdfEmpty.hidden = st.showLog || has;
+    clear(pdfEmpty);
+    if (!has && !st.showLog) {
+      pdfEmpty.append(st.compiling
+        ? h('div.pdf-empty-inner', h('span.spinner.big'), h('p', 'Compilando por primera vez…'), h('p.muted', 'MiKTeX puede tardar instalando paquetes que falten.'))
+        : h('div.pdf-empty-inner', h('p', 'Todavía no hay PDF'), h('button.btn', { onclick: () => compile() }, icon('play', { size: 12 }), 'Compilar')));
+    }
+    pdfPane.classList.toggle('compiling', st.compiling);
+    renderPdfBar();
+  }
+
+  function toggleLog(force) {
+    st.showLog = force ?? !st.showLog;
+    renderPdfState();
+    renderLog();
+  }
+
+  function renderLog() {
+    clear(logEl);
+    if (!st.showLog) return;
+    const r = st.result;
+    const tabs = [['problems', 'Problemas'], ['raw', 'Registro completo']];
+    logEl.append(h('div.log-tabs',
+      tabs.map(([k, l]) => h(`button.log-tab${st.logTab === k ? '.on' : ''}`, { onclick: () => { st.logTab = k; renderLog(); } }, l)),
+      h('div.spacer'),
+      h('button.tool', { onclick: () => toggleLog(false) }, 'Ver PDF'),
+    ));
+    if (!r && !st.compiling) { logEl.append(h('div.log-empty', 'Compila para ver el registro.')); return; }
+    if (st.logTab === 'raw') {
+      const pre = h('pre.raw-log', (r?.log || '') || st.rawOutput);
+      logEl.append(pre);
+      return;
+    }
+    const list = h('div.log-list');
+    const entry = (it) => h(`button.log-entry.${it.level}`, { onclick: () => it.file && openFile(it.file, { line: it.line || 1 }), disabled: !it.file },
+      h('div.log-msg', it.message),
+      h('div.log-where', it.file ? `${it.file}${it.line ? ':' + it.line : ''}` : 'paquete o archivo del sistema'),
+      it.context ? h('pre.log-ctx', it.context) : null,
+    );
+    if (r?.message) list.append(h('div.log-note', r.message));
+    if (r?.errors?.length) append(list, [h('div.log-group', `Errores · ${r.errors.length}`), r.errors.map(entry)]);
+    if (r?.warnings?.length) append(list, [h('div.log-group', `Advertencias · ${r.warnings.length}`), r.warnings.slice(0, 300).map(entry)]);
+    if (r?.typesetting?.length) {
+      const box = h('details.log-details', h('summary', `Cajas demasiado llenas o vacías · ${r.typesetting.length}`), r.typesetting.slice(0, 300).map(entry));
+      list.append(box);
+    }
+    if (r && !r.errors?.length && !r.warnings?.length && !r.typesetting?.length && !r.message) list.append(h('div.log-empty', 'Sin errores ni advertencias.'));
+    if (r) list.append(h('div.log-foot', [r.engine, r.distro, r.runs ? `${r.runs} ${r.runs === 1 ? 'pasada' : 'pasadas'}` : null, r.duration ? `${(r.duration / 1000).toFixed(1)} s` : null].filter(Boolean).join(' · ')));
+    logEl.append(list);
+  }
+
+  // ------------------------------------------------------------ SyncTeX
+
+  async function syncToPdf() {
+    const tab = st.tabs.find((t) => t.path === st.active);
+    if (!tab || ext(tab.path) !== 'tex') return;
+    const { line, column } = editor.cursor();
+    try {
+      const res = await api.call('synctex:fromCode', projectId, tab.path, line, column);
+      if (!res.length) { toast('No se encontró esa posición en el PDF (¿compilaste después de editar?)'); return; }
+      if (st.showLog) toggleLog(false);
+      pdfView.highlight(res);
+    } catch (e) { errorToast(e); }
+  }
+  // ------------------------------------------------------------ ir a la definición y menús contextuales
+
+  const REF_CMDS = /^(ref|eqref|cref|Cref|pageref|autoref|vref|nameref|labelcref)$/;
+  const FILE_CMDS = /^(input|include|subfile|includegraphics|includepdf|includeonly|bibliography|addbibresource)$/;
+
+  /** Ctrl + clic o menú: \ref -> su \label, \cite -> la entrada del .bib, \input -> el archivo. */
+  async function goToDefinition(pos) {
+    const c = editor.commandAt(pos);
+    if (!c?.arg) return false;
+    if (REF_CMDS.test(c.cmd)) {
+      const l = st.data.labels.find((x) => x.label === c.arg);
+      if (!l) { toast(`No se encontró \\label{${c.arg}} en el proyecto`); return true; }
+      await openFile(l.file);
+      editor.find(`\\label{${c.arg}}`);
+      return true;
+    }
+    if (/cite/i.test(c.cmd)) {
+      for (const f of st.files.filter((x) => ext(x.path) === 'bib')) {
+        const text = editor.textOf(f.path) ?? (await api.call('project:read', projectId, f.path).catch(() => ''));
+        const m = text.match(new RegExp('@\\w+\\s*\\{\\s*' + c.arg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*,'));
+        if (m) { await openFile(f.path); editor.find(m[0]); return true; }
+      }
+      toast(`La clave “${c.arg}” no está en los .bib del proyecto`);
+      return true;
+    }
+    if (FILE_CMDS.test(c.cmd)) {
+      const target = resolveProjectFile(c.arg, c.cmd);
+      if (target) openFile(target); else toast(`No se encontró el archivo “${c.arg}”`);
+      return true;
+    }
+    return false;
+  }
+
+  /** Ruta de un archivo mencionado en \input/\includegraphics (relativa al archivo principal, con o sin extensión). */
+  function resolveProjectFile(arg, cmd) {
+    const mainDir = dirname(st.project?.mainFile || '');
+    const exts = cmd === 'includegraphics' ? ['', '.pdf', '.png', '.jpg', '.jpeg', '.eps'] : /bib/.test(cmd) ? ['', '.bib'] : ['', '.tex'];
+    const bases = [mainDir ? `${mainDir}/${arg}` : arg, arg].map((p) => p.replace(/^\.\//, ''));
+    for (const b of bases) for (const e of exts) if (st.files.some((f) => f.type === 'file' && f.path === b + e)) return b + e;
+    return null;
+  }
+
+  function editorMenu(e, pos) {
+    editor.placeCursor(pos);
+    const c = pos != null ? editor.commandAt(pos) : null;
+    const tab = st.tabs.find((t) => t.path === st.active);
+    const isTex = tab && ext(tab.path) === 'tex';
+    let defItem = null;
+    if (c?.arg && REF_CMDS.test(c.cmd)) defItem = { label: `Ir a \\label{${c.arg}}`, icon: 'arrowRight', hint: 'Ctrl clic', run: () => goToDefinition(pos) };
+    else if (c?.arg && /cite/i.test(c.cmd)) defItem = { label: `Ver “${c.arg}” en el .bib`, icon: 'arrowRight', hint: 'Ctrl clic', run: () => goToDefinition(pos) };
+    else if (c?.arg && FILE_CMDS.test(c.cmd)) defItem = { label: `Abrir ${c.arg}`, icon: 'arrowRight', hint: 'Ctrl clic', run: () => goToDefinition(pos) };
+    menu([
+      defItem,
+      isTex ? { label: 'Ver esta posición en el PDF', icon: 'locate', hint: 'Ctrl Alt →', run: () => syncToPdf() } : null,
+      defItem || isTex ? 'sep' : null,
+      { label: 'Negrita', icon: 'bold', hint: 'Ctrl B', run: () => editor.exec('bold') },
+      { label: 'Cursiva', icon: 'italic', hint: 'Ctrl I', run: () => editor.exec('italic') },
+      { label: 'Énfasis', run: () => editor.exec('emph') },
+      { label: 'Matemática en línea', icon: 'math', run: () => editor.exec('inlineMath') },
+      { label: 'Nota al pie', run: () => editor.exec('footnote') },
+      { label: 'Comentar o descomentar', icon: 'comment', hint: 'Ctrl /', run: () => editor.exec('comment') },
+      'sep',
+      { label: 'Cortar', hint: 'Ctrl X', disabled: !editor.hasSelection(), run: () => { editor.focus(); document.execCommand('cut'); } },
+      { label: 'Copiar', icon: 'copy', hint: 'Ctrl C', disabled: !editor.hasSelection(), run: () => { editor.focus(); document.execCommand('copy'); } },
+      { label: 'Pegar', hint: 'Ctrl V', run: () => { editor.focus(); document.execCommand('paste'); } },
+      { label: 'Seleccionar todo', hint: 'Ctrl A', run: () => editor.exec('selectAll') },
+      'sep',
+      { label: 'Buscar y reemplazar', icon: 'search', hint: 'Ctrl F', run: () => editor.exec('search') },
+      { label: 'Compilar', icon: 'play', hint: 'Ctrl Enter', run: () => saveAll().then(() => compile()) },
+    ], { x: e.clientX, y: e.clientY });
+  }
+
+  pdfView.el.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    const pt = pdfView.pointAt(e.clientX, e.clientY);
+    const selected = String(window.getSelection() || '').trim();
+    menu([
+      pt ? { label: 'Ir al código de esta parte', icon: 'arrowLeft', hint: 'Doble clic', run: () => syncFromPdf(pt) } : null,
+      selected ? { label: 'Copiar texto', icon: 'copy', hint: 'Ctrl C', run: () => navigator.clipboard.writeText(selected).catch(() => document.execCommand('copy')) } : null,
+      'sep',
+      { label: 'Acercar', icon: 'zoomIn', run: () => pdfView.zoomIn() },
+      { label: 'Alejar', icon: 'zoomOut', run: () => pdfView.zoomOut() },
+      { label: 'Ajustar al ancho', icon: 'fit', run: () => pdfView.fit() },
+      'sep',
+      { label: 'Guardar PDF como…', icon: 'download', run: () => api.call('compile:savePdf', projectId).catch(errorToast) },
+      { label: 'Recompilar', icon: 'play', run: () => saveAll().then(() => compile()) },
+    ], { x: e.clientX, y: e.clientY });
+  });
+
+  async function syncFromPdf({ page, x, y }) {
+    try {
+      const res = await api.call('synctex:fromPdf', projectId, page, x, y);
+      if (!res) return;
+      await openFile(res.file, { line: res.line });
+    } catch (e) { errorToast(e); }
+  }
+
+  // ------------------------------------------------------------ datos para autocompletar
+
+  async function collectProjectData() {
+    const files = st.files.filter((f) => f.type === 'file');
+    const tex = files.filter((f) => ext(f.path) === 'tex');
+    const bib = files.filter((f) => ext(f.path) === 'bib');
+    const labels = [];
+    const citations = [];
+    const textOf = async (path) => editor.textOf(path) ?? (await api.call('project:read', projectId, path).catch(() => ''));
+    for (const f of tex.slice(0, 200)) {
+      const src = await textOf(f.path);
+      for (const m of src.matchAll(/\\label\{([^}]+)\}/g)) labels.push({ label: m[1], file: f.path });
+    }
+    for (const f of bib.slice(0, 40)) {
+      const src = await textOf(f.path);
+      for (const m of src.matchAll(/@(\w+)\s*\{\s*([^,\s]+)\s*,([\s\S]*?)(?=\n@|$)/g)) {
+        if (/^(comment|string|preamble)$/i.test(m[1])) continue;
+        const title = m[3].match(/title\s*=\s*[{"]+([^}"]+)/i)?.[1] || '';
+        citations.push({ key: m[2], title: title.slice(0, 60) });
+      }
+    }
+    const mainDir = dirname(st.project?.mainFile || '');
+    const rel = (p) => (mainDir && p.startsWith(mainDir + '/') ? p.slice(mainDir.length + 1) : p);
+    st.data = {
+      labels, citations,
+      images: files.filter((f) => IMAGE_EXT.has(ext(f.path)) || ext(f.path) === 'pdf' || ext(f.path) === 'eps').map((f) => rel(f.path)),
+      texFiles: tex.map((f) => rel(f.path)),
+      bibFiles: bib.map((f) => rel(f.path)),
+    };
+  }
+  const collectProjectDataSoon = debounce(collectProjectData, 1500);
+
+  // ------------------------------------------------------------ cambios externos
+
+  const offChanged = api.on('project:changed', debounce(async ({ id, paths }) => {
+    if (id !== projectId || st.disposed) return;
+    await refreshFiles();
+    for (const t of st.tabs) {
+      if (t.kind !== 'text' || t.dirty) continue;
+      try {
+        const text = await api.call('project:read', projectId, t.path);
+        if (text !== t.savedText && text !== editor.textOf(t.path)) {
+          t.savedText = text;
+          editor.replaceAll(t.path, text);
+          t.dirty = false;
+        }
+      } catch { /* borrado */ }
+    }
+    if (st.active && !st.files.some((f) => f.path === st.active)) closeTab(st.active, true);
+    else if (st.tabs.find((t) => t.path === st.active)?.kind === 'image') showActive();
+    collectProjectDataSoon();
+  }, 200));
+
+  // ------------------------------------------------------------ búsqueda rápida de archivos
+
+  async function quickOpen() {
+    const files = st.files.filter((f) => f.type === 'file');
+    const input = h('input.input', { placeholder: 'Nombre del archivo', spellcheck: false });
+    const list = h('div.quick-list');
+    let idx = 0;
+    let shown = [];
+    let closeFn;
+    const draw = () => {
+      const q = input.value.toLowerCase();
+      shown = files.filter((f) => !q || f.path.toLowerCase().includes(q))
+        .sort((a, b) => (basename(a.path).toLowerCase().startsWith(q) ? -1 : 0) - (basename(b.path).toLowerCase().startsWith(q) ? -1 : 0))
+        .slice(0, 60);
+      idx = Math.min(idx, Math.max(0, shown.length - 1));
+      clear(list);
+      shown.forEach((f, i) => list.append(h(`button.quick-row${i === idx ? '.on' : ''}`, { type: 'button', onclick: () => { closeFn(f.path); } },
+        icon(fileIcon(f.path), { size: 14 }), h('span.quick-name', basename(f.path)), h('span.quick-dir', dirname(f.path)))));
+      list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+    };
+    input.addEventListener('input', () => { idx = 0; draw(); });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); idx = Math.min(shown.length - 1, idx + 1); draw(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); idx = Math.max(0, idx - 1); draw(); }
+    });
+    draw();
+    const path = await modal({
+      title: null, width: 560, cls: 'quick', body: [input, list],
+      onOpen: (_f, close) => { closeFn = close; },
+      actions: [{ label: 'Abrir', primary: true, getValue: () => shown[idx]?.path }],
+    });
+    if (path) openFile(path);
+  }
+
+  // ------------------------------------------------------------ teclado y salida
+
+  function onKey(e) {
+    if (!root.isConnected || document.querySelector('.overlay')) return;
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey && k === 'p') { e.preventDefault(); quickOpen(); }
+    else if (e.ctrlKey && k === 'w') { e.preventDefault(); if (st.active) closeTab(st.active); }
+    else if (e.ctrlKey && k === 's') { e.preventDefault(); saveAll().then(() => compile()); }
+    else if (e.ctrlKey && k === 'enter') { e.preventDefault(); saveAll().then(() => compile()); }
+    else if (e.ctrlKey && k === 'tab') {
+      e.preventDefault();
+      const i = st.tabs.findIndex((t) => t.path === st.active);
+      const n = st.tabs[(i + (e.shiftKey ? -1 : 1) + st.tabs.length) % st.tabs.length];
+      if (n) openFile(n.path);
+    } else if (e.altKey && k === 'arrowleft') { e.preventDefault(); leave(); }
+  }
+  document.addEventListener('keydown', onKey);
+
+  async function leave(folderRel) {
+    await saveAll();
+    dispose();
+    app.showOrganizer(folderRel === undefined ? { reveal: st.project?.rel } : { folder: folderRel });
+  }
+
+  function dispose() {
+    st.disposed = true;
+    document.removeEventListener('keydown', onKey);
+    offChanged();
+    offOutput();
+    api.call('project:watch', null);
+    fileViewer?.reset();
+    pdfView.reset();
+  }
+
+  function render() {
+    renderTop();
+    renderFilesPane();
+    renderTabs();
+    showActive();
+    renderPdfState();
+  }
+
+  load();
+
+  return {
+    el: root,
+    leave,
+    saveAll,
+    applySettings(s) { editor.setTheme(s.theme === 'dark', s.editorFontSize); editor.setWrap(s.wrapLines); },
+  };
+}

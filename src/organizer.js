@@ -1,0 +1,975 @@
+// El organizador: carpetas, proyectos, etiquetas, estados y notas.
+import { h, append, clear, debounce, timeAgo, formatSize, plural, collator } from './lib/dom.js';
+import { icon } from './lib/icons.js';
+import { toast, errorToast, modal, prompt, confirm, menu, iconButton, segmented } from './lib/ui.js';
+
+const api = window.folio;
+
+const STATUS = [
+  { value: 'activo', label: 'Activo' },
+  { value: 'revision', label: 'Revisión' },
+  { value: 'terminado', label: 'Terminado' },
+  { value: 'archivado', label: 'Archivado' },
+];
+const statusLabel = (s) => STATUS.find((x) => x.value === s)?.label || 'Activo';
+
+const SORTS = [
+  { value: 'modified', label: 'Última modificación' },
+  { value: 'opened', label: 'Abierto recientemente' },
+  { value: 'name', label: 'Nombre' },
+  { value: 'created', label: 'Fecha de creación' },
+];
+
+const TEMPLATES = [
+  { value: 'article', label: 'Artículo', desc: 'Documento article con paquetes básicos' },
+  { value: 'paper', label: 'Paper con bibliografía', desc: 'natbib, referencias.bib y carpeta figures' },
+  { value: 'memo', label: 'Memo de resultados', desc: 'Encabezado compacto, sin portada' },
+  { value: 'beamer', label: 'Presentación', desc: 'Beamer con tema Madrid' },
+  { value: 'empty', label: 'Vacío', desc: 'Una carpeta sin archivos' },
+];
+
+export function createOrganizer(app) {
+  // ------------------------------------------------------------ estado local de la vista
+  const st = {
+    loc: { kind: 'folder', rel: '' },     // folder | recent | favorites | archived | tag
+    query: '',
+    selected: new Set(),                  // rels de proyectos seleccionados
+    anchor: null,
+    expanded: new Set(JSON.parse(localStorage.getItem('folio.expanded') || '[]')),
+    showArchived: false,
+    show: localStorage.getItem('folio.show') || 'all', // all | folders | projects
+  };
+  const saveExpanded = () => localStorage.setItem('folio.expanded', JSON.stringify([...st.expanded]));
+
+  const root = h('div.org');
+  const side = h('aside.side');
+  const main = h('main.org-main');
+  const detail = h('aside.detail');
+  root.append(side, main, detail);
+
+  let scrollEl = null;
+  let searchInput = null;
+
+  // ------------------------------------------------------------ datos derivados
+
+  const data = () => app.state.data;
+  const projects = () => data().projects;
+  const folders = () => data().folders;
+  const byRel = (rel) => projects().find((p) => p.rel === rel);
+  const folderByRel = (rel) => folders().find((f) => f.rel === rel);
+
+  function descendants(rel) {
+    const pre = rel ? rel + '/' : '';
+    return projects().filter((p) => !rel || p.rel.startsWith(pre));
+  }
+  function childFolders(rel) {
+    return folders().filter((f) => f.parent === rel).sort((a, b) => collator.compare(a.name, b.name));
+  }
+  function allTags() {
+    const m = new Map();
+    for (const p of projects()) for (const t of p.meta.tags || []) m.set(t, (m.get(t) || 0) + 1);
+    return [...m.entries()].sort((a, b) => collator.compare(a[0], b[0]));
+  }
+  const ts = (v) => (typeof v === 'string' ? Date.parse(v) : v) || 0;
+  function sortProjects(list) {
+    const s = app.state.settings.organizerSort;
+    const out = [...list];
+    if (s === 'name') out.sort((a, b) => collator.compare(a.name, b.name));
+    else if (s === 'opened') out.sort((a, b) => ts(b.meta.lastOpened) - ts(a.meta.lastOpened) || b.mtime - a.mtime);
+    else if (s === 'created') out.sort((a, b) => ts(b.meta.created) - ts(a.meta.created));
+    else out.sort((a, b) => b.mtime - a.mtime);
+    // favoritos primero dentro de una carpeta
+    if (st.loc.kind === 'folder') out.sort((a, b) => (b.meta.favorite ? 1 : 0) - (a.meta.favorite ? 1 : 0));
+    return out;
+  }
+  function matches(p, q) {
+    const hay = [p.name, p.rel, p.docTitle, p.docAuthor, p.meta.description, ...(p.meta.tags || []), statusLabel(p.meta.status)].join(' \n ').toLowerCase();
+    return q.toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w.replace(/^#/, '')));
+  }
+
+  /** Lo que se muestra en el área principal según la ubicación. */
+  function currentView() {
+    const q = st.query.trim();
+    if (q) {
+      const ql = q.toLowerCase();
+      return applyShow({
+        title: 'Búsqueda', subtitle: `“${q}”`, flat: true, search: true,
+        folders: folders().filter((f) => (f.rel + ' ' + (f.meta.description || '')).toLowerCase().includes(ql)),
+        projects: sortProjects(projects().filter((p) => matches(p, q))),
+      });
+    }
+    const L = st.loc;
+    if (L.kind === 'recent') {
+      const rec = app.state.settings.recent || [];
+      const opened = rec.map((id) => projects().find((p) => p.id === id)).filter(Boolean);
+      const modified = [...projects()].sort((a, b) => b.mtime - a.mtime).filter((p) => !opened.includes(p)).slice(0, Math.max(0, 24 - opened.length));
+      return { title: 'Recientes', subtitle: 'Abiertos y modificados hace poco', folders: [], projects: [...opened, ...modified], flat: true, keepOrder: true };
+    }
+    if (L.kind === 'favorites') return { title: 'Favoritos', folders: [], projects: sortProjects(projects().filter((p) => p.meta.favorite)), flat: true };
+    if (L.kind === 'archived') return { title: 'Archivados', folders: [], projects: sortProjects(projects().filter((p) => p.meta.status === 'archivado')), flat: true };
+    if (L.kind === 'status') return { title: statusLabel(L.status), folders: [], projects: sortProjects(projects().filter((p) => p.meta.status === L.status)), flat: true };
+    if (L.kind === 'tag') return { title: '#' + L.tag, folders: [], projects: sortProjects(projects().filter((p) => (p.meta.tags || []).includes(L.tag))), flat: true };
+    const rel = L.rel;
+    const here = projects().filter((p) => p.parent === rel);
+    const visible = here.filter((p) => st.showArchived || p.meta.status !== 'archivado');
+    const f = folderByRel(rel);
+    return applyShow({
+      title: rel ? f?.name || rel.split('/').pop() : 'Todos los proyectos',
+      folder: f, rel,
+      folders: childFolders(rel),
+      projects: sortProjects(visible),
+      hiddenArchived: here.length - visible.length,
+      flat: false,
+    });
+  }
+
+  /** Filtro Todo / Carpetas / Proyectos. */
+  function applyShow(v) {
+    if (st.show === 'folders') return { ...v, projects: [], hiddenByFilter: v.projects.length ? `${plural(v.projects.length, 'proyecto oculto', 'proyectos ocultos')}` : null };
+    if (st.show === 'projects') return { ...v, folders: [], hiddenByFilter: v.folders.length ? `${plural(v.folders.length, 'carpeta oculta', 'carpetas ocultas')}` : null };
+    return v;
+  }
+
+  // ------------------------------------------------------------ acciones
+
+  async function refresh() {
+    await app.rescan();
+    // limpiar selección de cosas que ya no existen
+    for (const rel of [...st.selected]) if (!byRel(rel)) st.selected.delete(rel);
+    if (st.loc.kind === 'folder' && st.loc.rel && !folderByRel(st.loc.rel)) st.loc = { kind: 'folder', rel: '' };
+    render();
+  }
+
+  async function act(fn, okMsg) {
+    try {
+      const r = await fn();
+      await refresh();
+      if (okMsg) toast(typeof okMsg === 'function' ? okMsg(r) : okMsg);
+      return r;
+    } catch (e) { errorToast(e); return undefined; }
+  }
+
+  const currentFolderRel = () => (st.loc.kind === 'folder' ? st.loc.rel : '');
+
+  function go(loc) {
+    st.loc = loc;
+    st.query = '';
+    if (searchInput) searchInput.value = '';
+    st.selected.clear();
+    if (loc.kind === 'folder' && loc.rel) {
+      // expandir los ancestros en el árbol
+      const parts = loc.rel.split('/');
+      for (let i = 1; i < parts.length; i++) st.expanded.add(parts.slice(0, i).join('/'));
+      saveExpanded();
+    }
+    render();
+    scrollEl?.scrollTo(0, 0);
+  }
+
+  async function newProject(parentRel = currentFolderRel()) {
+    let tpl = 'article';
+    const input = h('input.input', { placeholder: 'Nombre del proyecto', spellcheck: false });
+    const where = parentRel || 'Todos los proyectos (raíz)';
+    const name = await modal({
+      title: 'Nuevo proyecto',
+      width: 520,
+      body: [
+        h('label.field-label', 'Nombre'), input,
+        h('label.field-label', 'Plantilla'),
+        segmentedList(TEMPLATES, tpl, (v) => { tpl = v; }),
+        h('p.field-hint', 'Se creará en ', h('strong', where)),
+      ],
+      actions: [{ label: 'Cancelar' }, { label: 'Crear proyecto', primary: true, getValue: () => input.value.trim() || undefined }],
+    });
+    if (!name) return;
+    const r = await act(() => api.call('ws:createProject', parentRel, name, tpl));
+    if (r) app.openProject(r.id);
+  }
+
+  function segmentedList(options, value, onChange) {
+    const wrap = h('div.choice-list');
+    const render = (v) => {
+      clear(wrap);
+      for (const o of options) {
+        wrap.append(h(`button.choice${o.value === v ? '.on' : ''}`, { type: 'button', onclick: () => { render(o.value); onChange(o.value); } },
+          h('span.choice-label', o.label), h('span.choice-desc', o.desc)));
+      }
+    };
+    render(value);
+    return wrap;
+  }
+
+  async function newFolder(parentRel = currentFolderRel()) {
+    const name = await prompt({ title: 'Nueva carpeta', label: parentRel ? `Dentro de ${parentRel}` : 'En la raíz', placeholder: 'Nombre de la carpeta', okText: 'Crear carpeta' });
+    if (!name) return;
+    const rel = await act(() => api.call('ws:createFolder', parentRel, name));
+    if (rel) go({ kind: 'folder', rel });
+  }
+
+  async function renameProject(p) {
+    const name = await prompt({ title: 'Renombrar proyecto', value: p.name, okText: 'Renombrar' });
+    if (!name || name === p.name) return;
+    const rel = await act(() => api.call('ws:rename', p.rel, name));
+    if (rel) { st.selected = new Set([rel]); render(); }
+  }
+
+  async function renameFolder(f) {
+    const name = await prompt({ title: 'Renombrar carpeta', value: f.name, okText: 'Renombrar' });
+    if (!name || name === f.name) return;
+    const rel = await act(() => api.call('ws:rename', f.rel, name));
+    if (rel && st.loc.kind === 'folder' && (st.loc.rel === f.rel || st.loc.rel.startsWith(f.rel + '/'))) {
+      st.loc = { kind: 'folder', rel: rel + st.loc.rel.slice(f.rel.length) };
+      render();
+    }
+  }
+
+  async function trashProjects(list) {
+    const ok = await confirm({
+      title: list.length === 1 ? `¿Eliminar “${list[0].name}”?` : `¿Eliminar ${list.length} proyectos?`,
+      message: 'Se mueven a la Papelera de reciclaje de Windows. Puedes recuperarlos desde ahí.',
+      okText: 'Mover a la papelera', danger: true,
+    });
+    if (!ok) return;
+    await act(async () => { for (const p of list) await api.call('ws:trash', p.rel); }, list.length === 1 ? 'Proyecto enviado a la papelera' : `${list.length} proyectos enviados a la papelera`);
+    st.selected.clear();
+    render();
+  }
+
+  async function trashFolder(f) {
+    const n = descendants(f.rel).length;
+    const ok = await confirm({
+      title: `¿Eliminar la carpeta “${f.name}”?`,
+      message: n ? `Contiene ${plural(n, 'proyecto', 'proyectos')}. Todo se mueve a la Papelera de reciclaje.` : 'La carpeta está vacía.',
+      okText: 'Mover a la papelera', danger: true,
+    });
+    if (!ok) return;
+    await act(() => api.call('ws:trash', f.rel), 'Carpeta enviada a la papelera');
+    if (st.loc.kind === 'folder' && (st.loc.rel === f.rel || st.loc.rel.startsWith(f.rel + '/'))) go({ kind: 'folder', rel: f.parent });
+  }
+
+  async function moveEntries(rels, destRel) {
+    const moves = rels.filter((r) => {
+      const parent = r.includes('/') ? r.slice(0, r.lastIndexOf('/')) : '';
+      return parent !== destRel && destRel !== r && !destRel.startsWith(r + '/');
+    });
+    if (!moves.length) return;
+    await act(async () => { for (const r of moves) await api.call('ws:move', r, destRel); },
+      `${moves.length === 1 ? 'Movido' : `${moves.length} elementos movidos`} a ${destRel ? destRel.split('/').pop() : 'la raíz'}`);
+    st.selected.clear();
+    render();
+  }
+
+  async function pickFolder(title, excludeRel) {
+    const filter = h('input.input', { placeholder: 'Filtrar carpetas', spellcheck: false });
+    const list = h('div.folder-pick');
+    let chosen = null;
+    const rows = [{ rel: '', name: 'Todos los proyectos (raíz)', depth: 0 },
+      ...[...folders()].sort((a, b) => collator.compare(a.rel, b.rel)).map((f) => ({ rel: f.rel, name: f.name, depth: f.rel.split('/').length }))]
+      .filter((r) => !excludeRel || !(r.rel === excludeRel || r.rel.startsWith(excludeRel + '/')));
+    const draw = () => {
+      clear(list);
+      const q = filter.value.toLowerCase();
+      for (const r of rows) {
+        if (q && !r.rel.toLowerCase().includes(q) && r.rel) continue;
+        list.append(h(`button.pick-row${chosen === r.rel ? '.on' : ''}`, {
+          type: 'button', style: { paddingLeft: (q ? 10 : 10 + r.depth * 16) + 'px' },
+          onclick: () => { chosen = r.rel; draw(); },
+          ondblclick: () => { chosen = r.rel; form.requestSubmit(); },
+        }, icon(r.rel ? 'folder' : 'home'), h('span', q && r.rel ? r.rel : r.name)));
+      }
+    };
+    filter.addEventListener('input', draw);
+    draw();
+    let form;
+    return modal({
+      title, width: 460,
+      body: [filter, list],
+      onOpen: (f) => { form = f; },
+      actions: [{ label: 'Cancelar' }, { label: 'Mover aquí', primary: true, getValue: () => (chosen === null ? undefined : chosen) }],
+    });
+  }
+
+  async function setMeta(p, patch, quiet = true) {
+    try {
+      const meta = await api.call('ws:setProjectMeta', p.rel, patch);
+      p.meta = meta;
+      if (!quiet) toast('Guardado');
+      render();
+    } catch (e) { errorToast(e); }
+  }
+
+  async function importInto(destRel = currentFolderRel(), kind = 'zip') {
+    const stop = toast('Importando…', { timeout: 0 });
+    try {
+      const r = await api.call(kind === 'zip' ? 'ws:importZipDialog' : 'ws:importFolderDialog', destRel);
+      stop();
+      if (!r) return;
+      await refresh();
+      reportImport(Array.isArray(r) ? { imported: r, skipped: [], errors: [] } : r);
+    } catch (e) { stop(); errorToast(e); }
+  }
+
+  function reportImport(r) {
+    const parts = [plural(r.imported.length, 'proyecto importado', 'proyectos importados')];
+    if (r.skipped?.length) parts.push(`${r.skipped.length} ya existían`);
+    if (r.errors?.length) parts.push(`${r.errors.length} con error`);
+    toast(parts.join(' · '), { kind: r.errors?.length ? 'error' : 'info' });
+    if (r.errors?.length) console.warn('Errores de importación', r.errors);
+  }
+
+  // ------------------------------------------------------------ menús contextuales
+
+  function projectMenu(p, at) {
+    const sel = st.selected.has(p.rel) && st.selected.size > 1 ? [...st.selected].map(byRel).filter(Boolean) : [p];
+    if (sel.length > 1) {
+      return menu([
+        { heading: `${sel.length} proyectos` },
+        { label: 'Mover a…', icon: 'move', run: async () => { const d = await pickFolder(`Mover ${sel.length} proyectos`); if (d !== null) moveEntries(sel.map((x) => x.rel), d); } },
+        { label: 'Marcar como favoritos', icon: 'star', run: () => act(async () => { for (const x of sel) await api.call('ws:setProjectMeta', x.rel, { favorite: true }); }) },
+        { label: 'Archivar', icon: 'archive', run: () => act(async () => { for (const x of sel) await api.call('ws:setProjectMeta', x.rel, { status: 'archivado' }); }, 'Archivados') },
+        'sep',
+        { label: 'Eliminar…', icon: 'trash', danger: true, run: () => trashProjects(sel) },
+      ], at);
+    }
+    menu([
+      { label: 'Abrir', icon: 'arrowRight', hint: 'Enter', run: () => app.openProject(p.id) },
+      { label: 'Renombrar…', icon: 'edit', hint: 'F2', run: () => renameProject(p) },
+      { label: p.meta.favorite ? 'Quitar de favoritos' : 'Agregar a favoritos', icon: 'star', run: () => setMeta(p, { favorite: !p.meta.favorite }) },
+      { label: 'Mover a…', icon: 'move', run: async () => { const d = await pickFolder(`Mover “${p.name}”`); if (d !== null) moveEntries([p.rel], d); } },
+      { label: 'Duplicar', icon: 'copy', run: () => act(() => api.call('ws:duplicate', p.rel), 'Proyecto duplicado') },
+      'sep',
+      ...STATUS.map((s) => ({ label: s.label, checked: (p.meta.status || 'activo') === s.value, run: () => setMeta(p, { status: s.value }) })),
+      'sep',
+      { label: 'Exportar como .zip…', icon: 'download', run: () => api.call('ws:exportProject', p.rel).catch(errorToast) },
+      { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('ws:reveal', p.rel) },
+      'sep',
+      { label: 'Eliminar…', icon: 'trash', danger: true, hint: 'Supr', run: () => trashProjects([p]) },
+    ], at);
+  }
+
+  function folderMenu(f, at) {
+    menu([
+      { label: 'Abrir', icon: 'folderOpen', run: () => go({ kind: 'folder', rel: f.rel }) },
+      { label: 'Nuevo proyecto aquí…', icon: 'filePlus', run: () => newProject(f.rel) },
+      { label: 'Nueva subcarpeta…', icon: 'folderPlus', run: () => newFolder(f.rel) },
+      { label: 'Importar .zip aquí…', icon: 'upload', run: () => importInto(f.rel, 'zip') },
+      'sep',
+      thumbItem(f.rel, f.name),
+      'sep',
+      { label: 'Renombrar…', icon: 'edit', run: () => renameFolder(f) },
+      { label: 'Mover a…', icon: 'move', run: async () => { const d = await pickFolder(`Mover “${f.name}”`, f.rel); if (d !== null) moveEntries([f.rel], d); } },
+      { label: 'Descripción…', icon: 'fileText', run: () => editFolderDescription(f) },
+      { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('ws:reveal', f.rel) },
+      'sep',
+      { label: 'Eliminar carpeta…', icon: 'trash', danger: true, run: () => trashFolder(f) },
+    ], at);
+  }
+
+  /** Proyectos de una carpeta (incluye subcarpetas) que todavía no tienen miniatura. */
+  const missingThumbs = (rel) => descendants(rel).filter((p) => p.mainFile && !app.state.thumbs.has(p.id));
+  function thumbItem(rel, name) {
+    const n = missingThumbs(rel).length;
+    return {
+      label: n ? `Generar miniaturas (${n})` : 'Miniaturas al día', icon: 'image', disabled: !n,
+      run: () => app.generateThumbnails({ projects: missingThumbs(rel), title: name }),
+    };
+  }
+
+  async function editFolderDescription(f) {
+    const ta = h('textarea.input.textarea', { rows: 4, placeholder: 'De qué trata esta carpeta, con quién, fechas…' }, f.meta.description || '');
+    const v = await modal({
+      title: f.name, body: [h('label.field-label', 'Descripción'), ta],
+      actions: [{ label: 'Cancelar' }, { label: 'Guardar', primary: true, getValue: () => ta.value }],
+    });
+    if (v === null || v === undefined) return;
+    act(() => api.call('ws:setFolderMeta', f.rel, { description: v.trim() }));
+  }
+
+  function newMenu(at) {
+    const here = currentFolderRel();
+    menu([
+      { label: 'Proyecto…', icon: 'filePlus', hint: 'Ctrl N', run: () => newProject(here) },
+      { label: 'Carpeta…', icon: 'folderPlus', hint: 'Ctrl Shift N', run: () => newFolder(here) },
+      'sep',
+      { label: 'Importar .zip…', icon: 'upload', run: () => importInto(here, 'zip') },
+      { label: 'Importar carpeta…', icon: 'uploadFolder', run: () => importInto(here, 'folder') },
+    ], at, { align: 'end' });
+  }
+
+  // ------------------------------------------------------------ arrastrar y soltar
+
+  const DND = 'application/x-folio-rels';
+  function draggable(el, getRels) {
+    el.draggable = true;
+    el.addEventListener('dragstart', (e) => {
+      const rels = getRels();
+      e.dataTransfer.setData(DND, JSON.stringify(rels));
+      e.dataTransfer.effectAllowed = 'move';
+      const ghost = h('div.drag-ghost', rels.length === 1 ? rels[0].split('/').pop() : `${rels.length} elementos`);
+      document.body.append(ghost);
+      e.dataTransfer.setDragImage(ghost, 12, 12);
+      setTimeout(() => ghost.remove(), 0);
+      root.classList.add('dragging');
+    });
+    el.addEventListener('dragend', () => root.classList.remove('dragging'));
+  }
+  function dropTarget(el, destRel) {
+    let depth = 0;
+    el.addEventListener('dragenter', (e) => {
+      if (![...e.dataTransfer.types].some((t) => t === DND || t === 'Files')) return;
+      e.preventDefault(); depth++; el.classList.add('drop-over');
+    });
+    el.addEventListener('dragover', (e) => {
+      if (![...e.dataTransfer.types].some((t) => t === DND || t === 'Files')) return;
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = e.dataTransfer.types.includes(DND) ? 'move' : 'copy';
+    });
+    el.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; el.classList.remove('drop-over'); } });
+    el.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation(); depth = 0; el.classList.remove('drop-over'); root.classList.remove('dragging');
+      const raw = e.dataTransfer.getData(DND);
+      if (raw) moveEntries(JSON.parse(raw), destRel);
+      else if (e.dataTransfer.files.length) dropFiles(e.dataTransfer.files, destRel);
+    });
+  }
+  async function dropFiles(files, destRel) {
+    const paths = [...files].map((f) => api.pathForFile(f)).filter(Boolean);
+    if (!paths.length) return;
+    const stop = toast('Importando…', { timeout: 0 });
+    try {
+      const r = await api.call('ws:importPaths', paths, destRel);
+      stop(); await refresh(); reportImport(r);
+    } catch (e) { stop(); errorToast(e); }
+  }
+
+  // ------------------------------------------------------------ piezas visuales
+
+  /** La "página": miniatura real si existe; si no, una portada tipográfica con el título del documento. */
+  function page(p, { large = false } = {}) {
+    const landscape = p.docClass === 'beamer';
+    const el = h(`div.page${landscape ? '.landscape' : ''}${large ? '.large' : ''}`, { dataset: { id: p.id, thumb: app.state.thumbs.has(p.id) ? String(app.state.thumbVersion[p.id] || 0) : '' } });
+    if (app.state.thumbs.has(p.id)) {
+      const img = h('img', { src: app.thumbUrl(p.id), alt: '', draggable: false, loading: 'lazy' });
+      img.onerror = () => { img.remove(); el.append(cover(p)); };
+      el.append(img);
+    } else el.append(cover(p));
+    return el;
+  }
+  function cover(p) {
+    const title = p.docTitle || p.name;
+    return h('div.cover',
+      h('div.cover-title', title.length > 110 ? title.slice(0, 108) + '…' : title),
+      p.docAuthor ? h('div.cover-author', p.docAuthor.length > 60 ? p.docAuthor.slice(0, 58) + '…' : p.docAuthor) : null,
+      h('div.cover-lines', Array.from({ length: p.docClass === 'beamer' ? 0 : 9 }, (_, i) => h('i', { style: { width: (i % 4 === 3 ? 62 : 100) + '%' } }))),
+    );
+  }
+
+  function projectCard(p, flat) {
+    const sel = st.selected.has(p.rel);
+    const where = p.parent ? p.parent.split('/').pop() : 'Raíz';
+    const meta = [];
+    if (flat) meta.push(where);
+    if (p.meta.status && p.meta.status !== 'activo') meta.push(statusLabel(p.meta.status));
+    meta.push(timeAgo(p.mtime));
+    const card = h(`div.card${sel ? '.selected' : ''}${p.meta.status === 'archivado' ? '.archived' : ''}`, {
+      tabIndex: 0, dataset: { rel: p.rel },
+      onclick: (e) => select(p, e),
+      ondblclick: () => app.openProject(p.id),
+      oncontextmenu: (e) => { e.preventDefault(); if (!st.selected.has(p.rel)) select(p, {}); projectMenu(p, { x: e.clientX, y: e.clientY }); },
+      onkeydown: (e) => { if (e.key === 'Enter') app.openProject(p.id); },
+    },
+      h('div.card-stage', page(p)),
+      h('div.card-info',
+        h('div.card-name', p.meta.favorite ? icon('star', { filled: true, cls: 'fav' }) : null, h('span', p.name)),
+        h('div.card-meta', meta.join(' · ')),
+      ),
+    );
+    draggable(card, () => (st.selected.has(p.rel) ? [...st.selected] : [p.rel]));
+    return card;
+  }
+
+  function projectRow(p, flat) {
+    const sel = st.selected.has(p.rel);
+    const row = h(`div.row${sel ? '.selected' : ''}${p.meta.status === 'archivado' ? '.archived' : ''}`, {
+      tabIndex: 0, dataset: { rel: p.rel },
+      onclick: (e) => select(p, e),
+      ondblclick: () => app.openProject(p.id),
+      oncontextmenu: (e) => { e.preventDefault(); if (!st.selected.has(p.rel)) select(p, {}); projectMenu(p, { x: e.clientX, y: e.clientY }); },
+      onkeydown: (e) => { if (e.key === 'Enter') app.openProject(p.id); },
+    },
+      h('div.row-name', h('span.row-page', { class: p.docClass === 'beamer' ? 'landscape' : '' }), h('span.row-title', p.name), p.meta.favorite ? icon('star', { filled: true, cls: 'fav' }) : null),
+      h('div.row-cell.row-doc', p.docTitle || ''),
+      h('div.row-cell', flat ? (p.parent || 'Raíz') : statusLabel(p.meta.status)),
+      h('div.row-cell.num', timeAgo(p.mtime)),
+      h('div.row-cell.num', String(p.files)),
+    );
+    draggable(row, () => (st.selected.has(p.rel) ? [...st.selected] : [p.rel]));
+    return row;
+  }
+
+  /** Una carpeta de verdad: pestaña, documentos asomándose y el nombre en la solapa. */
+  function folderTile(f) {
+    const inside = descendants(f.rel);
+    const sample = [...inside].sort((a, b) => b.mtime - a.mtime).slice(0, 3);
+    const subs = childFolders(f.rel).length;
+    const last = inside.reduce((m, p) => Math.max(m, p.mtime), 0);
+    const tile = h('div.ftile', {
+      tabIndex: 0, title: f.meta.description || '',
+      onclick: () => go({ kind: 'folder', rel: f.rel }),
+      onkeydown: (e) => { if (e.key === 'Enter') go({ kind: 'folder', rel: f.rel }); },
+      oncontextmenu: (e) => { e.preventDefault(); folderMenu(f, { x: e.clientX, y: e.clientY }); },
+    },
+      h('div.folder',
+        h('div.folder-tab'),
+        h('div.folder-back'),
+        h('div.folder-sheets', sample.map((p, i) => h(`div.folder-sheet.s${i}`, page(p)))),
+        h('div.folder-front',
+          h('div.folder-name', f.name),
+          h('div.folder-meta', [plural(inside.length, 'proyecto', 'proyectos'), subs ? plural(subs, 'carpeta', 'carpetas') : null, last ? timeAgo(last) : null].filter(Boolean).join(' · ')),
+        ),
+      ),
+    );
+    draggable(tile, () => [f.rel]);
+    dropTarget(tile, f.rel);
+    return tile;
+  }
+
+  /** Fila de carpeta para la vista de lista. */
+  function folderRow(f) {
+    const inside = descendants(f.rel);
+    const last = inside.reduce((m, p) => Math.max(m, p.mtime), 0);
+    const row = h('div.row.row-folder', {
+      tabIndex: 0,
+      onclick: () => go({ kind: 'folder', rel: f.rel }),
+      onkeydown: (e) => { if (e.key === 'Enter') go({ kind: 'folder', rel: f.rel }); },
+      oncontextmenu: (e) => { e.preventDefault(); folderMenu(f, { x: e.clientX, y: e.clientY }); },
+    },
+      h('div.row-name', icon('folder', { cls: 'row-folder-icon' }), h('span.row-title', f.name)),
+      h('div.row-cell.row-doc', f.meta.description || ''),
+      h('div.row-cell', st.query ? (f.parent || 'Raíz') : 'Carpeta'),
+      h('div.row-cell.num', last ? timeAgo(last) : ''),
+      h('div.row-cell.num', plural(inside.length, 'proy.', 'proy.')),
+    );
+    draggable(row, () => [f.rel]);
+    dropTarget(row, f.rel);
+    return row;
+  }
+
+  function select(p, e) {
+    const view = currentView();
+    const order = view.projects.map((x) => x.rel);
+    if (e.shiftKey && st.anchor) {
+      const a = order.indexOf(st.anchor), b = order.indexOf(p.rel);
+      if (a >= 0 && b >= 0) { st.selected = new Set(order.slice(Math.min(a, b), Math.max(a, b) + 1)); render(); return; }
+    }
+    if (e.ctrlKey || e.metaKey) {
+      if (st.selected.has(p.rel)) st.selected.delete(p.rel); else st.selected.add(p.rel);
+    } else st.selected = new Set([p.rel]);
+    st.anchor = p.rel;
+    updateSelection();
+  }
+
+  /** Solo cambia las marcas de selección y el panel: no redibuja la galería. */
+  function updateSelection() {
+    for (const el of main.querySelectorAll('.card, .row:not(.row-head)')) el.classList.toggle('selected', st.selected.has(el.dataset.rel));
+    renderDetail();
+  }
+
+  // ------------------------------------------------------------ barra lateral
+
+  function renderSide() {
+    clear(side);
+    const L = st.loc;
+    const navItem = (label, ic, loc, count) => {
+      const on = !st.query && L.kind === loc.kind && (loc.kind !== 'folder' || L.rel === loc.rel) && (loc.kind !== 'tag' || L.tag === loc.tag) && (loc.kind !== 'status' || L.status === loc.status);
+      const el = h(`button.nav${on ? '.on' : ''}`, { onclick: () => go(loc) }, icon(ic), h('span.nav-label', label), count != null ? h('span.nav-count', String(count)) : null);
+      if (loc.kind === 'folder') dropTarget(el, loc.rel);
+      return el;
+    };
+    const tree = h('div.tree');
+    const drawFolder = (f, depth) => {
+      const kids = childFolders(f.rel);
+      const open = st.expanded.has(f.rel);
+      const on = !st.query && L.kind === 'folder' && L.rel === f.rel;
+      const row = h(`div.tree-row${on ? '.on' : ''}`, {
+        style: { paddingLeft: 8 + depth * 14 + 'px' },
+        onclick: () => go({ kind: 'folder', rel: f.rel }),
+        oncontextmenu: (e) => { e.preventDefault(); folderMenu(f, { x: e.clientX, y: e.clientY }); },
+        title: f.meta.description || f.name,
+      },
+        h('button.twisty' + (kids.length ? '' : '.empty'), {
+          tabIndex: -1,
+          onclick: (e) => { e.stopPropagation(); if (open) st.expanded.delete(f.rel); else st.expanded.add(f.rel); saveExpanded(); renderSide(); },
+        }, kids.length ? icon(open ? 'chevronDown' : 'chevronRight', { size: 12 }) : null),
+        h('span.tree-label', f.name),
+        h('span.nav-count', String(descendants(f.rel).length)),
+      );
+      draggable(row, () => [f.rel]);
+      dropTarget(row, f.rel);
+      tree.append(row);
+      if (open) for (const k of kids) drawFolder(k, depth + 1);
+    };
+    for (const f of childFolders('')) drawFolder(f, 0);
+
+    const tags = allTags();
+    const counts = { favorites: projects().filter((p) => p.meta.favorite).length, archived: projects().filter((p) => p.meta.status === 'archivado').length };
+    const reviewN = projects().filter((p) => p.meta.status === 'revision').length;
+
+    side.append(
+      h('div.side-brand', h('span.wordmark', 'Folio')),
+      h('nav.side-nav',
+        navItem('Todos los proyectos', 'layers', { kind: 'folder', rel: '' }, projects().length),
+        navItem('Recientes', 'clock', { kind: 'recent' }),
+        navItem('Favoritos', 'star', { kind: 'favorites' }, counts.favorites || null),
+        reviewN ? navItem('En revisión', 'edit', { kind: 'status', status: 'revision' }, reviewN) : null,
+        navItem('Archivados', 'archive', { kind: 'archived' }, counts.archived || null),
+      ),
+      h('div.side-scroll',
+        h('div.side-head', h('span', 'Carpetas'), h('button.side-add', { title: 'Nueva carpeta en la raíz', onclick: () => newFolder('') }, icon('plus', { size: 14 }))),
+        tree,
+        tags.length ? h('div.side-head', h('span', 'Etiquetas')) : null,
+        tags.length ? h('div.tags-side', tags.map(([t, n]) => {
+          const on = L.kind === 'tag' && L.tag === t && !st.query;
+          return h(`button.tag-side${on ? '.on' : ''}`, { onclick: () => go({ kind: 'tag', tag: t }) }, h('span', '#' + t), h('span.nav-count', String(n)));
+        })) : null,
+      ),
+      h('div.thumb-job', { hidden: true },
+        h('div.thumb-job-text'),
+        h('div.thumb-job-bar', h('i'))),
+      h('div.side-foot',
+        h('button.ws-path', { title: app.state.data.root, onclick: (e) => menu([
+          { label: 'Abrir carpeta en el Explorador', icon: 'external', run: () => api.call('ws:reveal', '') },
+          { label: 'Cambiar carpeta de proyectos…', icon: 'folderOpen', run: () => app.chooseWorkspace() },
+          'sep',
+          { label: 'Hacer backup (formato Overleaf)…', icon: 'download', run: () => app.backup() },
+        ], e.currentTarget) }, icon('folder', { size: 14 }), h('span', app.state.data.root.split(/[\\/]/).slice(-2).join('/'))),
+        h('button.theme-switch', {
+          title: app.state.settings.theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+          onclick: () => app.toggleTheme(),
+        }, icon(app.state.settings.theme === 'dark' ? 'sun' : 'moon'), h('span', app.state.settings.theme === 'dark' ? 'Claro' : 'Oscuro')),
+        iconButton('sliders', 'Ajustes', () => app.openSettings(), 'on-dark'),
+      ),
+    );
+    renderThumbJob();
+  }
+
+  // ------------------------------------------------------------ área principal
+
+  function renderMain() {
+    clear(main);
+    const s = app.state.settings;
+    const view = currentView();
+
+    // migas
+    const crumbs = h('div.crumbs');
+    if (!view.flat && view.rel) {
+      const parts = view.rel.split('/');
+      const home = h('button.crumb', { onclick: () => go({ kind: 'folder', rel: '' }) }, 'Todos');
+      dropTarget(home, '');
+      crumbs.append(home);
+      parts.slice(0, -1).forEach((part, i) => {
+        const rel = parts.slice(0, i + 1).join('/');
+        const c = h('button.crumb', { onclick: () => go({ kind: 'folder', rel }) }, part);
+        dropTarget(c, rel);
+        crumbs.append(icon('chevronRight', { size: 12 }), c);
+      });
+    }
+
+    searchInput = h('input.search-input', {
+      type: 'search', placeholder: 'Buscar proyectos, carpetas, títulos, etiquetas, notas', value: st.query, spellcheck: false,
+      oninput: debounce((e) => {
+        const wasSearching = !!st.query.trim();
+        st.query = e.target.value;
+        st.selected.clear();
+        // al empezar o terminar una búsqueda cambia el título; mientras se escribe solo cambian los resultados
+        if (wasSearching !== !!st.query.trim()) { renderMain(); renderSide(); searchInput.focus(); }
+        else renderContent();
+        renderDetail();
+      }, 110),
+      onkeydown: (e) => { if (e.key === 'Escape') { st.query = ''; e.target.value = ''; render(); e.target.blur(); } },
+    });
+
+    const sortBtn = h('button.tool', { onclick: (e) => menu(SORTS.map((o) => ({ label: o.label, checked: s.organizerSort === o.value, run: () => app.setSetting({ organizerSort: o.value }).then(renderMain) })), e.currentTarget, { align: 'end' }) },
+      h('span', SORTS.find((o) => o.value === s.organizerSort)?.label || 'Ordenar'), icon('chevronDown', { size: 12 }));
+
+    const showToggle = segmented([
+      { value: 'all', label: 'Todo' },
+      { value: 'folders', label: 'Carpetas' },
+      { value: 'projects', label: 'Proyectos' },
+    ], st.show, (v) => { st.show = v; localStorage.setItem('folio.show', v); renderContent(); });
+    showToggle.classList.add('show-filter');
+
+    const viewToggle = segmented([{ value: 'grid', icon: 'grid', title: 'Galería' }, { value: 'list', icon: 'list', title: 'Lista' }], s.organizerView, (v) => app.setSetting({ organizerView: v }).then(renderContent));
+    viewToggle.classList.add('view-toggle');
+
+    subEl = h('div.head-sub');
+    const head = h('header.org-head',
+      h('div.titlebar-drag'),
+      crumbs,
+      h('h1.display', { title: view.title }, view.title),
+      view.folder?.meta?.description ? h('p.head-desc', { onclick: () => editFolderDescription(view.folder) }, view.folder.meta.description) : null,
+      h('div.head-row',
+        subEl,
+        h('div.head-tools',
+          h('label.search', icon('search'), searchInput),
+          showToggle,
+          sortBtn,
+          viewToggle,
+          h('button.btn.btn-primary.btn-new', { onclick: (e) => newMenu(e.currentTarget) }, icon('plus'), h('span', 'Nuevo')),
+        ),
+      ),
+    );
+
+    scrollEl = h('div.org-scroll', {
+      onclick: (e) => { if (e.target === scrollEl || e.target.classList.contains('gallery') || e.target.classList.contains('section')) { st.selected.clear(); updateSelection(); } },
+      oncontextmenu: (e) => {
+        if (e.target.closest('.card,.ftile,.row')) return;
+        e.preventDefault();
+        if (currentView().flat) return;
+        newMenu({ x: e.clientX, y: e.clientY });
+      },
+    });
+    if (!view.flat) dropTarget(scrollEl, view.rel);
+    main.append(head, scrollEl);
+    renderContent();
+  }
+
+  let subEl = null;
+
+  /** Solo el contenido (carpetas y proyectos) y la línea de conteo: lo que cambia al buscar o filtrar. */
+  function renderContent() {
+    if (!scrollEl) return;
+    const prevScroll = scrollEl.scrollTop;
+    const s = app.state.settings;
+    const view = currentView();
+    const list = s.organizerView === 'list';
+
+    // línea de conteo
+    clear(subEl);
+    const counts = [view.folders.length ? plural(view.folders.length, 'carpeta', 'carpetas') : null, view.projects.length || !view.folders.length ? plural(view.projects.length, 'proyecto', 'proyectos') : null];
+    append(subEl, [
+      h('span', [view.subtitle, ...counts].filter(Boolean).join(' · ')),
+      view.hiddenByFilter ? h('span.muted', view.hiddenByFilter) : null,
+      view.hiddenArchived && st.show !== 'folders' ? h('button.linkish', { onclick: () => { st.showArchived = !st.showArchived; renderContent(); } }, st.showArchived ? 'Ocultar archivados' : `Mostrar ${plural(view.hiddenArchived, 'archivado', 'archivados')}`) : null,
+    ]);
+    // aviso de miniaturas faltantes en esta carpeta
+    if (!view.flat && app.state.settings.autoThumbnails !== undefined) {
+      const missing = missingThumbs(view.rel).length;
+      if (missing && !app.state.thumbJob) {
+        subEl.append(h('button.linkish', { title: 'Compila y genera la primera página de los proyectos de esta carpeta', onclick: () => app.generateThumbnails({ projects: missingThumbs(view.rel), title: view.title }) },
+          `Generar ${plural(missing, 'miniatura', 'miniaturas')}`));
+      }
+    }
+
+    clear(scrollEl);
+    const showHeads = view.folders.length && view.projects.length && !list;
+    if (list) {
+      if (view.folders.length || view.projects.length) {
+        scrollEl.append(h('section.section', h('div.table',
+          h('div.row.row-head', h('div', 'Nombre'), h('div', 'Título o descripción'), h('div', view.flat ? 'Carpeta' : 'Estado'), h('div.num', 'Modificado'), h('div.num', 'Contenido')),
+          view.folders.map(folderRow),
+          view.projects.map((p) => projectRow(p, view.flat)),
+        )));
+      }
+    } else {
+      if (view.folders.length) {
+        scrollEl.append(h('section.section',
+          showHeads ? h('h2.section-title', 'Carpetas') : null,
+          h('div.folders', view.folders.map(folderTile))));
+      }
+      if (view.projects.length) {
+        scrollEl.append(h('section.section',
+          showHeads ? h('h2.section-title', 'Proyectos') : null,
+          h('div.gallery', view.projects.map((p) => projectCard(p, view.flat)))));
+      }
+    }
+    if (!view.folders.length && !view.projects.length) scrollEl.append(emptyState(view));
+    scrollEl.scrollTop = prevScroll;
+  }
+
+  /** Cambia en su lugar las portadas por miniaturas recién generadas (sin redibujar nada más). */
+  function refreshThumbs() {
+    for (const el of root.querySelectorAll('.page[data-id]')) {
+      const id = el.dataset.id;
+      if (!app.state.thumbs.has(id)) continue;
+      const v = String(app.state.thumbVersion[id] || 0);
+      if (el.dataset.thumb === v) continue;
+      el.dataset.thumb = v;
+      const img = h('img', { src: app.thumbUrl(id), alt: '', draggable: false, decoding: 'async' });
+      img.onload = () => { clear(el).append(img); el.classList.add('fresh'); };
+    }
+    // el aviso de "Generar miniaturas" puede haber cambiado
+    if (subEl && !st.query) renderContent();
+  }
+
+  /** Indicador discreto del generador automático, abajo en la barra lateral. */
+  function renderThumbJob() {
+    const el = side.querySelector('.thumb-job');
+    if (!el) return;
+    const j = app.state.thumbJob;
+    el.hidden = !j;
+    if (!j) return;
+    el.title = j.label ? `Generando la miniatura de ${j.label}` : '';
+    el.querySelector('.thumb-job-text').textContent = `Miniaturas ${Math.min(j.done + 1, j.total)} de ${j.total}`;
+    el.querySelector('.thumb-job-bar i').style.width = (j.done / j.total) * 100 + '%';
+  }
+
+  function emptyState(view) {
+    if (st.query) return h('div.empty', h('p.empty-title', 'Nada coincide con la búsqueda'), h('p.empty-text', 'Se busca en nombres, títulos de documentos, notas, etiquetas y estados.'));
+    if (view.flat) return h('div.empty', h('p.empty-title', 'Aquí no hay nada todavía'));
+    if (!projects().length) {
+      return h('div.empty.empty-hero',
+        h('p.empty-title', 'Tu biblioteca está vacía'),
+        h('p.empty-text', 'Importa la carpeta de backup con tus proyectos (las carpetas con .zip de Overleaf o Prism) o crea tu primer proyecto.'),
+        h('div.empty-actions',
+          h('button.btn.btn-primary', { onclick: () => importInto('', 'folder') }, icon('uploadFolder'), 'Importar carpeta de proyectos'),
+          h('button.btn', { onclick: () => newProject('') }, 'Nuevo proyecto'),
+        ),
+      );
+    }
+    return h('div.empty', h('p.empty-title', 'Carpeta vacía'), h('p.empty-text', 'Arrastra aquí archivos .zip o carpetas desde el Explorador, o crea un proyecto.'),
+      h('div.empty-actions', h('button.btn', { onclick: () => newProject() }, 'Nuevo proyecto')));
+  }
+
+  // ------------------------------------------------------------ panel de detalle
+
+  function renderDetail() {
+    clear(detail);
+    const sel = [...st.selected].map(byRel).filter(Boolean);
+    root.classList.toggle('with-detail', sel.length > 0);
+    if (!sel.length) return;
+    if (sel.length > 1) {
+      detail.append(
+        h('div.detail-inner',
+          h('div.multi-stack', sel.slice(0, 4).map((p, i) => h(`div.multi-sheet.s${i}`, page(p)))),
+          h('h2.detail-title', plural(sel.length, 'proyecto seleccionado', 'proyectos seleccionados')),
+          h('div.detail-actions.stack',
+            h('button.btn', { onclick: async () => { const d = await pickFolder(`Mover ${sel.length} proyectos`); if (d !== null) moveEntries(sel.map((x) => x.rel), d); } }, icon('move'), 'Mover a…'),
+            h('button.btn', { onclick: () => act(async () => { for (const x of sel) await api.call('ws:setProjectMeta', x.rel, { status: 'archivado' }); }, 'Archivados') }, icon('archive'), 'Archivar'),
+            h('button.btn.btn-danger-quiet', { onclick: () => trashProjects(sel) }, icon('trash'), 'Eliminar…'),
+          ),
+        ),
+      );
+      return;
+    }
+    const p = sel[0];
+    const m = p.meta;
+
+    const notes = h('textarea.input.textarea.notes', {
+      rows: 5, placeholder: 'Notas: de qué trata, qué falta, a quién se envió…', spellcheck: true,
+      oninput: debounce((e) => api.call('ws:setProjectMeta', p.rel, { description: e.target.value }).then((meta) => { p.meta = meta; }).catch(errorToast), 500),
+    }, m.description || '');
+
+    const tagInput = h('input.tag-input', {
+      placeholder: m.tags?.length ? 'Agregar' : 'Agregar etiqueta', list: 'folio-tags', spellcheck: false,
+      onkeydown: (e) => {
+        if ((e.key === 'Enter' || e.key === ',') && e.target.value.trim()) {
+          e.preventDefault();
+          const t = e.target.value.trim().replace(/^#/, '');
+          setMeta(p, { tags: [...(m.tags || []), t] }).then(() => detail.querySelector('.tag-input')?.focus());
+        } else if (e.key === 'Backspace' && !e.target.value && m.tags?.length) setMeta(p, { tags: m.tags.slice(0, -1) }).then(() => detail.querySelector('.tag-input')?.focus());
+      },
+    });
+    const datalist = h('datalist#folio-tags', allTags().map(([t]) => h('option', { value: t })));
+
+    const mainSel = h('select.select', { onchange: (e) => setMeta(p, { mainFile: e.target.value || null }) },
+      (p.texFiles || []).map((f) => h('option', { value: f, selected: f === p.mainFile }, f)));
+    const compSel = h('select.select', { onchange: (e) => setMeta(p, { compiler: e.target.value === 'default' ? null : e.target.value }) },
+      [['default', 'Automático'], ['pdflatex', 'pdfLaTeX'], ['xelatex', 'XeLaTeX'], ['lualatex', 'LuaLaTeX']].map(([v, l]) => h('option', { value: v, selected: (m.compiler || 'default') === v }, l)));
+
+    detail.append(h('div.detail-inner',
+      h('div.detail-stage', { ondblclick: () => app.openProject(p.id), title: 'Doble clic para abrir' }, page(p, { large: true })),
+      h('div.detail-titlebar',
+        h('h2.detail-title', { title: 'Renombrar', onclick: () => renameProject(p) }, p.name),
+        h(`button.icon-btn.star-btn${m.favorite ? '.on' : ''}`, { title: m.favorite ? 'Quitar de favoritos' : 'Agregar a favoritos', onclick: () => setMeta(p, { favorite: !m.favorite }) }, icon('star', { filled: m.favorite })),
+      ),
+      p.docTitle && p.docTitle !== p.name ? h('p.detail-doc', p.docTitle) : null,
+      h('button.detail-where', { onclick: () => go({ kind: 'folder', rel: p.parent }) }, icon('folder', { size: 13 }), p.parent || 'Raíz'),
+      h('div.detail-actions',
+        h('button.btn.btn-primary.grow', { onclick: () => app.openProject(p.id) }, 'Abrir proyecto'),
+        h('button.btn.icon-only', { title: 'Más acciones', onclick: (e) => projectMenu(p, e.currentTarget) }, icon('more')),
+      ),
+      h('div.field', h('div.field-label', 'Estado'), segmented(STATUS.map((s) => ({ value: s.value, label: s.label })), m.status || 'activo', (v) => setMeta(p, { status: v }))),
+      h('div.field', h('div.field-label', 'Notas'), notes),
+      h('div.field', h('div.field-label', 'Etiquetas'),
+        h('div.tags-box', { onclick: () => tagInput.focus() },
+          (m.tags || []).map((t) => h('span.tag', '#' + t, h('button.tag-x', { title: 'Quitar', onclick: (e) => { e.stopPropagation(); setMeta(p, { tags: m.tags.filter((x) => x !== t) }); } }, icon('x', { size: 10 })))),
+          tagInput, datalist)),
+      h('div.field-grid',
+        h('div.field', h('div.field-label', 'Archivo principal'), mainSel),
+        h('div.field', h('div.field-label', 'Compilador'), compSel),
+      ),
+      h('dl.facts',
+        h('dt', 'Archivos'), h('dd', `${p.files} · ${formatSize(p.size)}`),
+        h('dt', 'Modificado'), h('dd', timeAgo(p.mtime)),
+        m.lastCompiled ? [h('dt', 'Compilado'), h('dd', timeAgo(m.lastCompiled))] : null,
+        m.lastOpened ? [h('dt', 'Abierto'), h('dd', timeAgo(m.lastOpened))] : null,
+        m.created ? [h('dt', 'Creado'), h('dd', new Date(m.created).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }))] : null,
+      ),
+    ));
+  }
+
+  // ------------------------------------------------------------ render y teclado
+
+  function render() {
+    renderSide();
+    renderMain();
+    renderDetail();
+  }
+
+  function onKey(e) {
+    if (!root.isConnected || document.querySelector('.overlay, .menu')) return;
+    const inField = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName);
+    const k = e.key.toLowerCase();
+    if (e.ctrlKey && k === 'n') { e.preventDefault(); if (e.shiftKey) newFolder(); else newProject(); return; }
+    if ((e.ctrlKey && k === 'f') || (!inField && k === '/')) { e.preventDefault(); searchInput?.focus(); searchInput?.select(); return; }
+    if (inField) return;
+    const sel = [...st.selected].map(byRel).filter(Boolean);
+    if (k === 'escape' && sel.length) { st.selected.clear(); updateSelection(); }
+    else if (k === 'enter' && sel.length === 1) app.openProject(sel[0].id);
+    else if (k === 'f2' && sel.length === 1) renameProject(sel[0]);
+    else if (k === 'delete' && sel.length) trashProjects(sel);
+    else if (e.ctrlKey && k === 'a') { e.preventDefault(); st.selected = new Set(currentView().projects.map((p) => p.rel)); render(); }
+    else if (k === 'backspace' && st.loc.kind === 'folder' && st.loc.rel) go({ kind: 'folder', rel: folderByRel(st.loc.rel)?.parent || '' });
+    else if (['arrowright', 'arrowleft', 'arrowdown', 'arrowup'].includes(k)) moveSelection(k);
+  }
+
+  function moveSelection(k) {
+    const cards = [...main.querySelectorAll('.card, .row:not(.row-head)')];
+    if (!cards.length) return;
+    const cur = cards.findIndex((c) => st.selected.has(c.dataset.rel));
+    let cols = 1;
+    if (cards[0].classList.contains('card')) {
+      const top = cards[0].getBoundingClientRect().top;
+      cols = cards.filter((c) => Math.abs(c.getBoundingClientRect().top - top) < 4).length || 1;
+    }
+    const delta = { arrowright: 1, arrowleft: -1, arrowdown: cols, arrowup: -cols }[k];
+    const next = Math.max(0, Math.min(cards.length - 1, cur < 0 ? 0 : cur + delta));
+    st.selected = new Set([cards[next].dataset.rel]);
+    st.anchor = cards[next].dataset.rel;
+    updateSelection();
+    cards[next].scrollIntoView({ block: 'nearest' });
+    cards[next].focus({ preventScroll: true });
+  }
+
+  document.addEventListener('keydown', onKey);
+
+  return {
+    el: root,
+    render,
+    renderChrome: renderSide,
+    refreshThumbs,
+    renderThumbJob,
+    refresh,
+    go,
+    newProject,
+    reveal(rel) {
+      const p = byRel(rel);
+      if (!p) return;
+      st.loc = { kind: 'folder', rel: p.parent };
+      st.selected = new Set([rel]);
+      render();
+      requestAnimationFrame(() => main.querySelector(`[data-rel="${CSS.escape(rel)}"]`)?.scrollIntoView({ block: 'center' }));
+    },
+  };
+}
