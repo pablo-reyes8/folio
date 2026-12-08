@@ -1,157 +1,191 @@
 <div align="center">
 
-<img src="build/icon.png" width="88" alt="">
+<img src="docs/logo-256.png" width="96" alt="Folio logo">
 
 # Folio
 
-**Tus proyectos LaTeX, organizados como una biblioteca y compilados en tu propio computador.**
+**A desktop LaTeX workspace that keeps dozens of projects organized and compiles them on your own machine.**
 
-Un Overleaf de escritorio para quien tiene decenas de papers, memos y presentaciones.<br>
-Local, sin Docker, sin internet y sin límite de tiempo de compilación.
+Think Overleaf, but local: no Docker, no account, no compile timeouts.
+
+[![CI](https://github.com/pablo-reyes8/folio/actions/workflows/ci.yml/badge.svg)](https://github.com/pablo-reyes8/folio/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/pablo-reyes8/folio?include_prereleases&label=release&color=222222)](https://github.com/pablo-reyes8/folio/releases)
+![Platform](https://img.shields.io/badge/platform-Windows-222222)
+![Electron](https://img.shields.io/badge/electron-45-222222?logo=electron&logoColor=white)
+[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-222222)](LICENSE)
+
+[Features](#features) · [Install](#install) · [Getting started](#getting-started) · [How it stores your work](#how-your-work-is-stored) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture)
 
 </div>
 
-![El organizador de Folio: carpetas y proyectos con la primera página de cada documento](docs/screenshots/organizador.png)
+<br>
 
-## Por qué
+![The Folio organizer: nested folders and projects, each showing the first page of its PDF](docs/screenshots/organizer.png)
 
-Overleaf es excelente hasta que tienes muchos proyectos pesados: las compilaciones largas se cortan, todo vive en la nube y organizar 70 proyectos en una lista plana es imposible. Folio hace lo mismo en tu máquina, con tu MiKTeX o TeX Live, y pone el foco en **organizar bien**: carpetas anidadas, estados, etiquetas, notas y la primera página de cada documento a la vista.
+## Why Folio
 
-Tus proyectos son carpetas normales en el disco. No hay base de datos ni formato propio: si copias la carpeta, copias todo, organización incluida.
+Overleaf is great until you have seventy heavy projects. Long compiles get cut off, everything lives in the cloud, and a flat project list stops scaling. Folio does the same job on your computer with your own MiKTeX or TeX Live, and its main focus is **organization**: nested folders, statuses, tags, notes, and the first page of every document at a glance.
 
-## Organizar
+Your projects stay plain folders on disk. Folio has no database and no proprietary format, so copying a folder copies everything, including how it is organized.
 
-![Una carpeta abierta con el panel de detalle del proyecto](docs/screenshots/carpeta-y-detalle.png)
+> [!NOTE]
+> The interface is currently in Spanish.
 
-- **Carpetas de verdad**, anidadas sin límite. Cada carpeta muestra los documentos que tiene adentro.
-- **Galería con la primera página de cada PDF.** Las miniaturas se generan solas en segundo plano y quedan guardadas.
-- **Estados** (activo, revisión, terminado, archivado), **favoritos**, **etiquetas** y **notas** por proyecto.
-- **Búsqueda** en nombres, títulos de los documentos, notas, etiquetas y carpetas.
-- **Arrastrar y soltar**: mover proyectos entre carpetas, o soltar `.zip` y carpetas desde el Explorador para importarlos.
-- Filtro **Todo · Carpetas · Proyectos**, vista de **galería o lista**, y tema **claro u oscuro**.
+## Features
 
-<table>
-<tr>
-<td><img src="docs/screenshots/vista-lista.png" alt="Vista de lista"></td>
-<td><img src="docs/screenshots/tema-oscuro.png" alt="Tema oscuro"></td>
-</tr>
-</table>
+### Organize
 
-## Escribir
+![A folder open with the project detail panel](docs/screenshots/folder-detail.png)
 
-![El editor con el PDF compilado al lado](docs/screenshots/editor.png)
-
-- Editor con resaltado LaTeX, **barra de formato** (negrita, cursiva, secciones, listas, ecuaciones, tablas, figuras) y **menú de clic derecho**.
-- **Autocompletado** de comandos y de lo tuyo: tus `\label` en `\ref{`, las claves de tus `.bib` en `\cite{` y tus imágenes en `\includegraphics{`.
-- **Ctrl + clic** para ir a la definición: de `\ref` a su `\label`, de `\cite` a la entrada del `.bib`, de `\input` al archivo.
-- **SyncTeX en las dos direcciones**: doble clic en el PDF te lleva a la línea; *Ver en el PDF* resalta la posición en el documento.
-- **Compilación local** con pdfLaTeX, XeLaTeX o LuaLaTeX (elige solo según el documento), BibTeX o Biber y makeindex. Errores clicables que te llevan a la línea.
-- **Instala solo los paquetes que faltan** (MiKTeX) y vuelve a compilar.
-- Guardado automático, pestañas, búsqueda rápida de archivos (`Ctrl P`), subir archivos o carpetas enteras, y visor de imágenes, PDFs y conversaciones de Prism.
-
-## Revisar y presentar
+- **Real folders**, nested as deep as you like, each previewing the documents inside it.
+- **A gallery of first pages.** Thumbnails are generated in the background and cached.
+- **Statuses** (active, in review, done, archived), **favorites**, **tags** and **notes** for every project.
+- **Search** across names, document titles, notes, tags and folders.
+- **Drag and drop**: move projects between folders, or drop `.zip` files and folders from Explorer to import them.
+- **Gallery or list view**, filters for folders or projects, and **light or dark** theme.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/screenshots/estadisticas.png" alt="Estadísticas del documento"></td>
-<td width="50%"><img src="docs/screenshots/presentacion.png" alt="Modo presentación"></td>
-</tr>
-<tr>
-<td><b>Estadísticas</b>: palabras (sin comandos ni matemática), páginas, ecuaciones, figuras, tablas, citas y palabras por sección.</td>
-<td><b>Modo presentación</b> (<code>F5</code>): el PDF a pantalla completa, con flechas, enlaces de beamer y pantalla negra o blanca (<code>B</code> / <code>W</code>).</td>
+<td><img src="docs/screenshots/list-view.png" alt="List view"></td>
+<td><img src="docs/screenshots/dark-theme.png" alt="Dark theme"></td>
 </tr>
 </table>
 
-## Instalar
+### Write
 
-**Requisitos**
+![The editor with the outline panel and the compiled PDF](docs/screenshots/editor.png)
 
-1. [Node.js](https://nodejs.org) 20 o más nuevo.
-2. Una distribución de LaTeX: [MiKTeX](https://miktex.org/download) (recomendado en Windows) o TeX Live. No hace falta `latexmk` ni Perl.
+- A LaTeX editor (CodeMirror 6) with a **formatting toolbar** and a **right-click menu**.
+- **Outline panel** under the file tree: parts, chapters, sections, subsections and beamer frames. Click a heading to jump to it, and the heading at the cursor is highlighted.
+- **Completion that knows your project**: your `\label`s in `\ref{`, your `.bib` keys in `\cite{`, your images in `\includegraphics{`.
+- **Ctrl + click to go to the definition**: from `\ref` to its `\label`, from `\cite` to the `.bib` entry, from `\input` to the file.
+- **Two-way SyncTeX**: double-click the PDF to jump to the line, or show the cursor position in the PDF.
+- **Several documents per project.** If the open file is a full document (`\documentclass` … `\begin{document}`), Folio compiles that file, so different versions can sit side by side. Chapters compile the document you were last viewing, and `% !TEX root = main.tex` always wins.
+- Autosave, tabs, quick file search (`Ctrl P`), file and folder upload, and built-in viewers for images and PDFs.
 
-**Desde el código**
+### Compile
+
+- **pdfLaTeX, XeLaTeX or LuaLaTeX**, picked automatically from the preamble (`fontspec` means XeLaTeX), plus BibTeX or Biber and makeindex, rerun until references settle.
+- **Missing packages install themselves** through MiKTeX, and the document recompiles.
+- **Clickable errors and warnings** that take you to the right file and line, plus the full log.
+- Build files never clutter your projects. They go to a separate build directory, the way Overleaf's compile service does it.
+
+### Review and present
+
+<table>
+<tr>
+<td width="50%"><img src="docs/screenshots/statistics.png" alt="Document statistics"></td>
+<td width="50%"><img src="docs/screenshots/presentation.png" alt="Presentation mode"></td>
+</tr>
+<tr>
+<td><b>Statistics</b>: words (excluding commands and math), pages, reading time, equations, figures, tables, citations, and words per section.</td>
+<td><b>Presentation mode</b> (<code>F5</code>): the PDF full screen, with arrow keys, clickable beamer links, and black or white screen (<code>B</code> / <code>W</code>).</td>
+</tr>
+</table>
+
+## Install
+
+**Requirements**
+
+1. A TeX distribution: [MiKTeX](https://miktex.org/download) (recommended on Windows) or [TeX Live](https://tug.org/texlive/). You do not need `latexmk` or Perl.
+2. To build from source: [Node.js](https://nodejs.org) 20 or newer.
+
+**Windows installer**
+
+Download `Folio-Setup-x.y.z.exe` from [Releases](https://github.com/pablo-reyes8/folio/releases), or build it yourself:
 
 ```bash
 git clone https://github.com/pablo-reyes8/folio.git
 cd folio
 npm install
+npm run dist        # release/Folio-Setup-x.y.z.exe and release/Folio-x.y.z-x64.zip
+```
+
+The installer runs per user (no admin rights), adds Start menu and desktop shortcuts, and opens in under a second. The `.zip` is a portable alternative: unzip it once and run `Folio.exe`.
+
+About 100 MB of the download is the runtime Electron bundles (Chromium and Node.js), the same as VS Code or Slack. Your projects and your TeX distribution are not inside it.
+
+**Run from source**
+
+```bash
+npm install
 npm start
 ```
 
-**Como aplicación de Windows**
+## Getting started
 
-```bash
-npm run dist     # crea release/Folio Setup x.y.z.exe (instalador) y una versión portable
-```
+On first launch Folio asks where your projects live:
 
-Usa el instalador: abre en menos de un segundo. El `.exe` portable se descomprime cada vez que se abre y tarda varios segundos. Pesa unos 100 MB porque trae su propio Chromium y Node.js, como VS Code o Slack; tus proyectos y LaTeX no van dentro.
+- **Open a projects folder** that already holds your unzipped projects.
+- **Import a backup**: a folder with one `.zip` per project (Overleaf's download format). Folio unzips it and keeps the subfolders.
+- **Start with an empty folder.**
 
-## Primeros pasos
+Want to try it without your own projects? `npm run demo` creates a sample workspace with nine documents. Then open it from *Settings → Projects folder*.
 
-La primera vez, Folio pregunta dónde viven tus proyectos:
+> [!IMPORTANT]
+> The app and your projects are kept apart. This repository contains only the app. Your projects live in a separate folder (by default `../proyectos-overleaf`, next to the repo) and are never committed.
 
-- **Abrir una carpeta de proyectos**: una carpeta con tus proyectos ya descomprimidos.
-- **Importar un backup**: una carpeta con un `.zip` por proyecto (el formato de descarga de Overleaf). Se descomprime respetando las subcarpetas.
-- **Empezar con una carpeta vacía.**
-
-¿Quieres probarlo sin tus proyectos? `npm run demo` crea una carpeta de ejemplo con nueve documentos; después ábrela desde *Ajustes → Carpeta de proyectos*.
-
-**La app y los proyectos están separados.** Este repositorio solo tiene la app; tus proyectos viven en otra carpeta (por defecto `../proyectos-overleaf`, al lado del repo) y nunca se suben a GitHub.
-
-## Cómo se guarda todo
+## How your work is stored
 
 ```
 proyectos-overleaf/
-├── Papers/                              ← carpeta (se anidan sin límite)
-│   ├── .folio-folder.json               ← descripción de la carpeta (opcional)
-│   └── Monetary Shocks and Credit Supply/  ← proyecto
-│       ├── .folio.json                  ← estado, etiquetas, notas, archivo principal, motor
+├── Papers/                                  ← a folder (nest as deep as you like)
+│   ├── .folio-folder.json                   ← folder description (optional)
+│   └── Monetary Shocks and Credit Supply/   ← a project
+│       ├── .folio.json                      ← status, tags, notes, main file, engine
 │       ├── main.tex
 │       └── figures/…
-└── Memo - Resultados preliminares/      ← proyecto suelto
+└── Memo - Preliminary results/              ← a project at the top level
 ```
 
-- Un directorio es **proyecto** si tiene `.folio.json` o algún `.tex` en su raíz; si no, es **carpeta**.
-- Los archivos de compilación (`.aux`, `.log`, `.pdf`, `.synctex.gz`) **no** ensucian tus proyectos: van a `%APPDATA%\folio\builds`, como hace el servicio de compilación de Overleaf.
-- Las miniaturas quedan en `%APPDATA%\folio\thumbs`. También se pueden generar a mano: clic derecho en una carpeta → *Generar miniaturas*.
+| What | Where |
+| --- | --- |
+| Projects (your `.tex`, `.bib` and images) | The projects folder you chose. Plain folders, never zipped. |
+| Compiled output (`.pdf`, `.aux`, `.log`, `.synctex.gz`) | `%APPDATA%\folio\builds\<project>` |
+| Thumbnails | `%APPDATA%\folio\thumbs` |
+| Settings | `%APPDATA%\folio\settings.json` |
 
-## Backup
+- A directory is a **project** if it has a `.folio.json` or a `.tex` file at its root. Otherwise it is a **folder**.
+- **Settings → Make backup** writes `proyectos-para-overleaf-YYYY-MM-DD/`: the same folder tree with one `.zip` per project. Each zip uploads to Overleaf as is, and the whole folder can be imported back into Folio from the welcome screen, *New → Import folder*, or `npm run import -- "<folder>"`.
 
-*Ajustes → Hacer backup* crea `proyectos-para-overleaf-AAAA-MM-DD/`: el mismo árbol de carpetas con un `.zip` por proyecto. Cada zip se puede subir tal cual a Overleaf, y la carpeta entera se vuelve a importar en Folio (desde la bienvenida, *Nuevo → Importar carpeta* o `npm run import -- "<carpeta>"`).
+## Keyboard shortcuts
 
-## Atajos
-
-| Dónde | Atajo | Acción |
+| Where | Shortcut | Action |
 | --- | --- | --- |
-| Organizador | `Ctrl N` / `Ctrl Shift N` | Nuevo proyecto / nueva carpeta |
-| | `Ctrl F` o `/` | Buscar |
-| | `Enter`, `F2`, `Supr` | Abrir, renombrar, enviar a la papelera |
-| | Flechas, `Ctrl`/`Shift` + clic | Moverse y seleccionar varios |
-| | `Retroceso` | Subir a la carpeta superior |
-| Proyecto | `Ctrl S` o `Ctrl Enter` | Guardar y compilar |
-| | `Ctrl P` | Buscar archivo |
-| | `Ctrl B`, `Ctrl I`, `Ctrl /` | Negrita, cursiva, comentar |
-| | `Ctrl` + clic | Ir a la definición (`\ref`, `\cite`, `\input`) |
-| | `Ctrl Alt →` / doble clic en el PDF | Del código al PDF / del PDF al código |
-| | `F5` | Modo presentación |
-| | `Ctrl W`, `Ctrl Tab`, `Alt ←` | Cerrar pestaña, cambiar de pestaña, volver al organizador |
-| Presentación | Flechas, espacio, clic | Avanzar o retroceder |
-| | `B` / `W`, `Esc` | Pantalla negra o blanca, salir |
+| Organizer | `Ctrl N` / `Ctrl Shift N` | New project / new folder |
+| | `Ctrl F` or `/` | Search |
+| | `Enter`, `F2`, `Del` | Open, rename, move to trash |
+| | Arrows, `Ctrl`/`Shift` + click | Move and multi-select |
+| | `Backspace` | Go up one folder |
+| Project | `Ctrl S` or `Ctrl Enter` | Save and compile |
+| | `Ctrl P` | Find a file |
+| | `Ctrl B`, `Ctrl I`, `Ctrl /` | Bold, italic, toggle comment |
+| | `Ctrl` + click | Go to definition (`\ref`, `\cite`, `\input`) |
+| | `Ctrl Alt →` / double-click the PDF | Code to PDF / PDF to code |
+| | `F5` | Presentation mode |
+| | `Ctrl W`, `Ctrl Tab`, `Alt ←` | Close tab, next tab, back to the organizer |
+| Presentation | Arrows, space, click | Next or previous slide |
+| | `B` / `W`, `Esc` | Black or white screen, exit |
 
-## Cómo está hecho
+## Architecture
 
-Electron, [CodeMirror 6](https://codemirror.net) y [pdf.js](https://mozilla.github.io/pdf.js/), sin framework de interfaz. La compilación reimplementa en Node el ciclo que Overleaf corre dentro de Docker (motor → BibTeX/Biber → makeindex → motor, hasta estabilizar).
+Electron with [CodeMirror 6](https://codemirror.net) and [pdf.js](https://mozilla.github.io/pdf.js/), and no UI framework. Compilation re-implements in Node the loop Overleaf runs inside Docker: engine, then BibTeX/Biber and makeindex, then the engine again until the output is stable.
 
 ```
-electron/   main.js (ventana e IPC) · workspace.js (organizador) · compiler.js (compilación y SyncTeX)
-            logparser.js · importer.js (zip y backup) · settings.js · preload.js
-src/        app.js · organizer.js · project.js · editor.js · pdfview.js (visor y presentación)
-            texstats.js (estadísticas) · lib/ (DOM, íconos, componentes) · styles.css
-scripts/    build.mjs (esbuild) · import-cli.mjs · demo-workspace.mjs
+electron/   main.js (window, IPC, folio:// protocol) · workspace.js (organizer on the file system)
+            compiler.js (compile loop, package install, SyncTeX) · logparser.js · importer.js · settings.js
+src/        app.js · organizer.js · project.js · editor.js · pdfview.js (viewer and presenter)
+            texstats.js · lib/ (DOM helpers, icons, UI components) · styles.css
+scripts/    build.mjs (esbuild) · demo-workspace.mjs · import-cli.mjs · render-icon.cjs
+build/      icon.html → icon.png (npm run icon)
 ```
 
-`F12` abre las herramientas de desarrollo.
+The editor, the PDF viewer and the project view load lazily, so the organizer opens in under a second. `F12` opens the developer tools.
 
-## Licencia
+## Contributing
 
-AGPL-3.0. La lógica de compilación está inspirada en el servicio CLSI de [Overleaf](https://github.com/overleaf/overleaf) (AGPL-3.0). Usa CodeMirror (MIT), pdf.js (Apache 2.0), Inter y JetBrains Mono (OFL) y Latin Modern (GUST Font License).
+Issues and pull requests are welcome. Dependabot keeps dependencies up to date, and CI bundles the app on every push. To cut a release, push a `v*` tag and the release workflow builds and attaches the installer.
+
+## License
+
+[AGPL-3.0](LICENSE). The compile logic is inspired by Overleaf's [CLSI](https://github.com/overleaf/overleaf) service (AGPL-3.0). Folio uses CodeMirror (MIT), pdf.js (Apache 2.0), Inter and JetBrains Mono (OFL), and Latin Modern (GUST Font License), the typeface of the logo's *f*.

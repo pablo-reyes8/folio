@@ -49,6 +49,10 @@ Financial networks have become the standard lens to study systemic risk \cite{al
   \label{eq:prop}
 \end{equation}
 and show in Figure~\ref{fig:ir} that the response to a unit shock decays geometrically.
+\subsection{Related literature}
+Cascade models treat default as a threshold event; we instead let exposures adjust continuously.
+\subsection{Contribution}
+We provide a closed-form decomposition of systemic amplification into direct and indirect channels.
 \begin{figure}[h]
 \centering
 \begin{tikzpicture}
@@ -61,7 +65,9 @@ ${plot('0.4*exp(-0.08*x)', 'black,dashed', 'Non-banks')}
 \caption{Impulse response of exposures to a unit liquidity shock.}\label{fig:ir}
 \end{figure}
 \section{Data}
+\subsection{Sources}
 The sample covers 1{,}240 institutions and 38{,}000 bilateral exposures (Table~\ref{tab:desc}).
+\subsection{Network construction}
 \begin{table}[h]\centering
 \caption{Descriptive statistics}\label{tab:desc}
 \begin{tabular}{lrrr}\toprule
@@ -71,6 +77,14 @@ Degree & 30.6 & 18.2 & 1{,}240\\
 Leverage & 9.1 & 3.4 & 1{,}240\\\bottomrule
 \end{tabular}
 \end{table}
+\section{Model}
+\subsection{Propagation operator}
+The spectral radius of $W$ governs persistence; its leading eigenvector identifies systemic nodes.
+\subsection{Identification}
+\subsubsection{Instrumenting exposures}
+We instrument exposures with pre-sample relationship lending.
+\section{Conclusion}
+Sparse diffusion in dense networks calls for targeted, link-level regulation.
 \begin{thebibliography}{9}
 \bibitem{allen2000} F. Allen and D. Gale. Financial contagion. \emph{Journal of Political Economy}, 2000.
 \end{thebibliography}

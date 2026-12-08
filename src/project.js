@@ -31,6 +31,8 @@ export function createProjectView(app, projectId) {
     active: null,
     compiling: false,
     result: null,
+    target: null,        // .tex cuyo PDF se muestra (el principal u otro documento completo)
+    results: new Map(),  // último resultado de compilación por documento
     showLog: false,
     logTab: 'problems',
     rawOutput: '',
@@ -97,6 +99,7 @@ export function createProjectView(app, projectId) {
     dark: S.theme === 'dark', fontSize: S.editorFontSize, wrap: S.wrapLines,
     getProjectData: () => st.data,
     onChange: () => onEdit(),
+    onCursor: () => outlineCursorSoon(),
     onSave: () => { saveAll().then(() => compile()); },
     onCompile: () => compile(),
     onSyncToPdf: () => syncToPdf(),
@@ -166,9 +169,9 @@ export function createProjectView(app, projectId) {
       const toOpen = (lastTabs?.tabs || []).filter((t) => st.files.some((f) => f.path === t));
       if (toOpen.length) { for (const t of toOpen) await openFile(t, { background: true }); await openFile(lastTabs.active && toOpen.includes(lastTabs.active) ? lastTabs.active : toOpen[0]); }
       else if (p.mainFile) await openFile(p.mainFile);
-      const last = await api.call('compile:lastPdf', projectId);
-      if (last) { pdfView.load(last, { keepPosition: false }); renderPdfState(); }
-      else if (p.mainFile) compile(); // primera vez: compilar para ver el PDF
+      if (!st.target) switchTarget(targetFor(st.active));
+      await st.switching;
+      if (!pdfView.hasDoc && st.target) compile(); // primera vez: compilar para ver el PDF
       collectProjectData();
     } catch (e) {
       errorToast(e);
@@ -217,13 +220,17 @@ export function createProjectView(app, projectId) {
             { label: 'Automático', checked: !engine, run: () => setEngine(null) },
             ...['pdflatex', 'xelatex', 'lualatex'].map((x) => ({ label: engineLabel[x], checked: engine === x, run: () => setEngine(x) })),
             'sep',
+            { heading: 'Qué compilar' },
+            { label: 'El documento abierto', checked: p.meta.compileMode !== 'main', run: () => setCompileMode(null) },
+            { label: 'Siempre el archivo principal', checked: p.meta.compileMode === 'main', run: () => setCompileMode('main') },
+            'sep',
             { heading: 'Archivo principal' },
             ...(st.files.filter((f) => f.type === 'file' && ext(f.path) === 'tex').map((f) => ({ label: f.path, checked: f.path === p.mainFile, run: () => setMain(f.path) }))),
             'sep',
             { label: 'Compilar al dejar de escribir', checked: app.state.settings.autoCompile, run: () => app.setSetting({ autoCompile: !app.state.settings.autoCompile }).then(renderTop) },
           ], e.currentTarget, { align: 'end' }) }, icon('chevronDown', { size: 12 })),
         ),
-        iconButton('download', 'Guardar PDF como…', () => api.call('compile:savePdf', projectId).then((f) => f && toast('PDF guardado')).catch(errorToast)),
+        iconButton('download', 'Guardar PDF como…', () => api.call('compile:savePdf', projectId, st.target).then((f) => f && toast('PDF guardado')).catch(errorToast)),
         iconButton('external', 'Abrir carpeta del proyecto', () => api.call('project:reveal', projectId, '')),
       ),
     );
@@ -239,7 +246,63 @@ export function createProjectView(app, projectId) {
     st.project.mainFile = path;
     renderTop(); renderTree();
     toast(`Archivo principal: ${path}`);
+    await switchTarget(targetFor(st.active));
     compile();
+  }
+  async function setCompileMode(mode) {
+    st.project.meta = await api.call('project:setMeta', projectId, { compileMode: mode });
+    renderTop();
+    await switchTarget(targetFor(st.active));
+  }
+
+  // ------------------------------------------------------------ qué documento se compila
+  //
+  // Si el archivo abierto es un documento completo (\documentclass … \begin{document}), se compila
+  // ese: así se pueden tener varias versiones en un proyecto y ver cada una. Un capítulo sin
+  // preámbulo compila el último documento que estabas viendo (o el principal), y la línea mágica
+  // `% !TEX root = otro.tex` manda siempre.
+
+  const stripComments = (t) => t.replace(/(^|[^\\])%.*$/gm, '$1');
+  function isStandalone(text) {
+    const t = stripComments(text);
+    return /\\documentclass\s*[\[{]/.test(t) && /\\begin\s*\{document\}/.test(t);
+  }
+  function texOf(path) {
+    return editor.textOf(path) ?? st.tabs.find((t) => t.path === path)?.savedText ?? null;
+  }
+  function targetFor(path) {
+    const main = st.project?.mainFile || null;
+    const exists = (f) => f && st.files.some((x) => x.type === 'file' && x.path === f);
+    const fallback = exists(st.target) ? st.target : main;
+    if (st.project?.meta?.compileMode === 'main') return main;
+    if (!path || !/\.(tex|ltx)$/i.test(path)) return fallback;
+    const text = texOf(path);
+    if (text == null) return fallback;
+    const root = text.split(/\r?\n/, 30).join('\n').match(/^\s*%\s*!\s*TeX\s+root\s*=\s*(.+?)\s*$/im)?.[1];
+    if (root) {
+      const parts = [...dirname(path).split('/').filter(Boolean)];
+      for (const seg of root.replace(/\\/g, '/').split('/')) { if (seg === '..') parts.pop(); else if (seg && seg !== '.') parts.push(seg); }
+      const f = parts.join('/');
+      if (exists(f)) return f;
+      if (exists(f + '.tex')) return f + '.tex';
+    }
+    return isStandalone(text) ? path : fallback;
+  }
+  /** Cambia el PDF visible al del documento indicado (su último PDF, si ya se compiló). */
+  function switchTarget(target) {
+    if (!target || target === st.target) return st.switching;
+    st.switching = loadTarget(target);
+    return st.switching;
+  }
+  async function loadTarget(target) {
+    if (st.result) st.results.set(st.target, st.result);
+    st.target = target;
+    st.result = st.results.get(target) || null;
+    const last = st.result?.pdfUrl || (await api.call('compile:lastPdf', projectId, target).catch(() => null));
+    if (st.target !== target || st.disposed) return;
+    if (last) await pdfView.load(last, { keepPosition: false });
+    else pdfView.reset();
+    renderTop(); renderPdfState(); renderLog();
   }
 
   // ------------------------------------------------------------ árbol de archivos
@@ -277,12 +340,127 @@ export function createProjectView(app, projectId) {
       ),
       treeEl,
       h('div.files-foot',
-        h('span', `${st.files.filter((f) => f.type === 'file').length} archivos`),
+        h('span', ((n) => `${n} ${n === 1 ? 'archivo' : 'archivos'}`)(st.files.filter((f) => f.type === 'file').length)),
         h('button.linkish', { onclick: () => quickOpen() }, 'Ctrl P para buscar'),
       ),
+      outlinePane,
     );
     renderTree();
+    renderOutline();
   }
+
+  // ------------------------------------------------------------ esquema (outline)
+  //
+  // Debajo del árbol, como en Overleaf: partes, capítulos, secciones y subsecciones (y los
+  // frames de beamer) del archivo abierto. Clic para ir; se resalta la sección del cursor.
+  // El borde superior se arrastra para cambiar la altura y el título lo pliega.
+
+  const outline = { items: [], open: localStorage.getItem('folio.outlineOpen') !== '0', height: +localStorage.getItem('folio.outlineHeight') || 200 };
+  const outlineList = h('div.outline-list');
+  const outlineGrip = h('div.outline-grip', { title: 'Arrastra para cambiar la altura' });
+  const outlineHead = h('button.outline-head', { onclick: () => { outline.open = !outline.open; localStorage.setItem('folio.outlineOpen', outline.open ? '1' : '0'); applyOutlineSize(); } });
+  const outlinePane = h('div.outline', outlineGrip, outlineHead, outlineList);
+  function applyOutlineSize() {
+    outlinePane.classList.toggle('closed', !outline.open);
+    outlinePane.style.height = outline.open ? outline.height + 'px' : '';
+    clear(outlineHead).append(icon(outline.open ? 'chevronDown' : 'chevronRight', { size: 12, cls: 'twist' }), h('span', 'Esquema'),
+      outline.items.length ? h('span.outline-count', String(outline.items.length)) : null);
+  }
+  outlineGrip.addEventListener('pointerdown', (e) => {
+    if (!outline.open) return;
+    e.preventDefault();
+    outlineGrip.setPointerCapture(e.pointerId);
+    const y0 = e.clientY, h0 = outline.height;
+    const max = () => filesPane.clientHeight - 140;
+    let raf = 0;
+    const move = (ev) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => { outline.height = Math.max(90, Math.min(max(), h0 - (ev.clientY - y0))); outlinePane.style.height = outline.height + 'px'; });
+    };
+    const up = () => {
+      outlineGrip.removeEventListener('pointermove', move);
+      localStorage.setItem('folio.outlineHeight', String(Math.round(outline.height)));
+      document.body.classList.remove('row-resizing');
+    };
+    document.body.classList.add('row-resizing');
+    outlineGrip.addEventListener('pointermove', move);
+    outlineGrip.addEventListener('pointerup', up, { once: true });
+  });
+
+  const SECTION_LEVEL = { part: 0, chapter: 1, section: 2, subsection: 3, subsubsection: 4, paragraph: 5, frame: 5 };
+  /** Lee el argumento entre llaves que empieza en `i` (con llaves anidadas). */
+  function braced(text, i) {
+    if (text[i] !== '{') return null;
+    let depth = 0;
+    for (let j = i; j < text.length; j++) {
+      if (text[j] === '\\') { j++; continue; }
+      if (text[j] === '{') depth++;
+      else if (text[j] === '}' && --depth === 0) return text.slice(i + 1, j);
+    }
+    return null;
+  }
+  function cleanTitle(t) {
+    return t.replace(/\\(?:label|index|footnote)\{[^}]*\}/g, '')
+      .replace(/\\[a-zA-Z]+\*?\s*\{([^{}]*)\}/g, '$1')
+      .replace(/\\\\|~/g, ' ').replace(/\\[a-zA-Z]+\*?/g, '').replace(/[{}]/g, '')
+      .replace(/\s+/g, ' ').trim() || '(sin título)';
+  }
+  function parseOutline(text) {
+    const items = [];
+    const lines = text.split(/\r?\n/);
+    const re = /\\(part|chapter|section|subsection|subsubsection|paragraph)(\*?)\s*(?:\[[^\]]*\])?\s*(?=\{)|\\begin\s*\{frame\}\s*(?:<[^>]*>)?\s*(?:\[[^\]]*\])?\s*(?=\{)|\\frametitle\s*(?=\{)/g;
+    let lastFrame = -1;
+    for (let n = 0; n < lines.length; n++) {
+      const line = lines[n].replace(/(^|[^\\])%.*$/, '$1');
+      if (!line.includes('\\')) continue;
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(line))) {
+        // el título puede seguir en las líneas siguientes
+        const rest = line.slice(re.lastIndex) + '\n' + lines.slice(n + 1, n + 4).join('\n');
+        const arg = braced(rest, 0);
+        if (arg == null) continue;
+        const kind = m[1] || 'frame';
+        // \begin{frame}{T} seguido de \frametitle{T}: quedarse con uno
+        const isFrametitle = m[0].startsWith('\\frametitle');
+        if (isFrametitle && lastFrame >= 0 && n - lastFrame <= 2) continue;
+        if (kind === 'frame' && !isFrametitle) lastFrame = n;
+        items.push({ kind, level: SECTION_LEVEL[kind], title: cleanTitle(arg), line: n + 1, star: m[2] === '*' });
+      }
+    }
+    return items;
+  }
+  function renderOutline() {
+    const tab = st.tabs.find((t) => t.path === st.active);
+    const isTex = tab && /\.(tex|ltx)$/i.test(tab.path);
+    const text = isTex ? texOf(tab.path) : null;
+    outline.items = text ? parseOutline(text) : [];
+    applyOutlineSize();
+    clear(outlineList);
+    if (!isTex) { outlineList.append(h('div.outline-empty', 'Abre un archivo .tex para ver sus secciones.')); return; }
+    if (!outline.items.length) { outlineList.append(h('div.outline-empty', 'Este archivo no tiene secciones.')); return; }
+    // sangría por el rango entre los niveles que aparecen (\part + \section no deja un hueco)
+    const levels = [...new Set(outline.items.map((x) => x.level))].sort((a, b) => a - b);
+    for (const it of outline.items) {
+      outlineList.append(h(`button.outline-item.lv${Math.min(4, levels.indexOf(it.level))}${it.kind === 'frame' ? '.frame' : ''}`, {
+        title: `${it.title} · línea ${it.line}`,
+        onclick: () => { if (st.active !== tab.path) return; editor.goTo(it.line); editor.flash(it.line); },
+      }, h('span', it.title)));
+    }
+    outlineCursor();
+  }
+  function outlineCursor() {
+    if (!outline.items.length || !outline.open || editor.path !== st.active) return;
+    const line = editor.cursor().line;
+    let cur = -1;
+    outline.items.forEach((it, i) => { if (it.line <= line) cur = i; });
+    [...outlineList.children].forEach((el, i) => el.classList.toggle('cur', i === cur));
+    const el = outlineList.children[cur];
+    if (el && (el.offsetTop < outlineList.scrollTop || el.offsetTop > outlineList.scrollTop + outlineList.clientHeight - 26)) el.scrollIntoView({ block: 'nearest' });
+  }
+  let outlineRaf = 0;
+  function outlineCursorSoon() { cancelAnimationFrame(outlineRaf); outlineRaf = requestAnimationFrame(outlineCursor); }
+  const outlineSoon = debounce(() => renderOutline(), 350);
 
   function targetDir() {
     const sel = st.selectedPath;
@@ -477,8 +655,9 @@ export function createProjectView(app, projectId) {
     fmtBar.hidden = !(tab && tab.kind === 'text' && /\.(tex|ltx|sty|cls)$/i.test(tab.path));
     viewerHost.hidden = !(tab && tab.kind !== 'text');
     centerEmpty.hidden = !!tab;
+    if (!tab || tab.kind !== 'text') renderOutline();
     if (!tab) { editor.detach(); clear(centerEmpty).append(h('div.center-empty-inner', h('p', 'Abre un archivo del panel izquierdo'), h('p.muted', 'Ctrl P busca archivos por nombre'))); return; }
-    if (tab.kind === 'text') { editor.open(tab.path, tab.savedText); return; }
+    if (tab.kind === 'text') { editor.open(tab.path, tab.savedText); renderOutline(); if (st.project) switchTarget(targetFor(tab.path)); return; }
     editor.detach();
     clear(viewerHost);
     fileViewer?.reset(); fileViewer = null;
@@ -572,6 +751,7 @@ export function createProjectView(app, projectId) {
     const t = st.tabs.find((x) => x.path === editor.path);
     if (!t) return;
     if (!t.dirty) { t.dirty = true; renderTabs(); renderTree(); renderTop(); }
+    outlineSoon();
     autosave();
     autoCompile();
   }
@@ -601,22 +781,26 @@ export function createProjectView(app, projectId) {
 
   async function compile() {
     if (st.compiling || st.disposed) return;
-    if (!st.project?.mainFile) { toast('Este proyecto no tiene archivo .tex principal', { kind: 'error' }); return; }
+    const target = targetFor(st.active);
+    if (!target) { toast('Este proyecto no tiene archivo .tex principal', { kind: 'error' }); return; }
+    if (target !== st.target) await switchTarget(target);
     st.compiling = true;
     st.rawOutput = '';
     renderTop();
     renderPdfState();
     let r;
-    try { r = await api.call('compile:run', projectId, {}); }
+    try { r = await api.call('compile:run', projectId, { mainFile: target }); }
     catch (e) { r = { ok: false, status: 'failure', message: e.message, errors: [{ level: 'error', message: e.message }], warnings: [], typesetting: [] }; }
     st.compiling = false;
     st.compileStatus = null;
     if (st.disposed) return;
+    st.results.set(target, r);
+    if (st.target !== target) { renderTop(); return; }
     st.result = r;
     if (r.installed?.length) toast(`Se instalaron paquetes que faltaban: ${r.installed.join(', ')}`);
     if (r.pdfUrl) {
       await pdfView.load(r.pdfUrl, { keepPosition: true });
-      updateThumbnail(r.pdfUrl);
+      if (target === st.project.mainFile) updateThumbnail(r.pdfUrl);
     }
     if (r.status === 'notex' || r.status === 'nomain') toast(r.message, { kind: 'error' });
     if ((r.status === 'failure' || (r.errors?.length && !r.pdfUrl))) toggleLog(true);
@@ -652,6 +836,9 @@ export function createProjectView(app, projectId) {
           nErr ? h('span.count.bad', String(nErr)) : nWarn ? h('span.count', String(nWarn)) : null),
         h(`button.tool${st.showLog && st.logTab === 'stats' ? '.on' : ''}`, { title: 'Palabras, ecuaciones, figuras, citas…', onclick: () => { if (st.showLog && st.logTab === 'stats') toggleLog(false); else { st.logTab = 'stats'; toggleLog(true); } } },
           icon('chart'), h('span.bar-label', 'Estadísticas')),
+        st.target && st.target !== st.project?.mainFile
+          ? h('span.target-chip', { title: `Este PDF es de ${st.target}. El archivo principal es ${st.project?.mainFile || '—'}.` }, icon('fileText', { size: 12, cls: 'ic-tex' }), basename(st.target))
+          : null,
       ),
       h('div.pdf-bar-right',
         h('button.tool.present-btn', { title: 'Presentar a pantalla completa (F5)', onclick: () => present(), disabled: !pdfView.hasDoc }, icon('present'), h('span.bar-label', 'Presentar')),
@@ -694,9 +881,9 @@ export function createProjectView(app, projectId) {
   async function renderStats() {
     const box = h('div.stats', h('div.log-empty', 'Contando…'));
     logEl.append(box);
-    if (!st.project?.mainFile) { clear(box).append(h('div.log-empty', 'El proyecto no tiene archivo principal.')); return; }
+    if (!st.target) { clear(box).append(h('div.log-empty', 'El proyecto no tiene archivo principal.')); return; }
     const s = await computeStats({
-      mainFile: st.project.mainFile,
+      mainFile: st.target,
       files: st.files.filter((f) => f.type === 'file').map((f) => f.path),
       readFile: async (p) => editor.textOf(p) ?? api.call('project:read', projectId, p),
     }).catch(() => null);
@@ -769,7 +956,7 @@ export function createProjectView(app, projectId) {
     if (!tab || ext(tab.path) !== 'tex') return;
     const { line, column } = editor.cursor();
     try {
-      const res = await api.call('synctex:fromCode', projectId, tab.path, line, column);
+      const res = await api.call('synctex:fromCode', projectId, tab.path, line, column, st.target);
       if (!res.length) { toast('No se encontró esa posición en el PDF (¿compilaste después de editar?)'); return; }
       if (st.showLog) toggleLog(false);
       pdfView.highlight(res);
@@ -811,7 +998,7 @@ export function createProjectView(app, projectId) {
 
   /** Ruta de un archivo mencionado en \input/\includegraphics (relativa al archivo principal, con o sin extensión). */
   function resolveProjectFile(arg, cmd) {
-    const mainDir = dirname(st.project?.mainFile || '');
+    const mainDir = dirname(st.target || st.project?.mainFile || '');
     const exts = cmd === 'includegraphics' ? ['', '.pdf', '.png', '.jpg', '.jpeg', '.eps'] : /bib/.test(cmd) ? ['', '.bib'] : ['', '.tex'];
     const bases = [mainDir ? `${mainDir}/${arg}` : arg, arg].map((p) => p.replace(/^\.\//, ''));
     for (const b of bases) for (const e of exts) if (st.files.some((f) => f.type === 'file' && f.path === b + e)) return b + e;
@@ -861,7 +1048,7 @@ export function createProjectView(app, projectId) {
       { label: 'Ajustar al ancho', icon: 'fit', run: () => pdfView.fit() },
       'sep',
       { label: 'Presentar', icon: 'present', hint: 'F5', run: () => present() },
-      { label: 'Guardar PDF como…', icon: 'download', run: () => api.call('compile:savePdf', projectId).catch(errorToast) },
+      { label: 'Guardar PDF como…', icon: 'download', run: () => api.call('compile:savePdf', projectId, st.target).catch(errorToast) },
       { label: 'Recompilar', icon: 'play', run: () => saveAll().then(() => compile()) },
     ], { x: e.clientX, y: e.clientY });
   });
@@ -870,7 +1057,7 @@ export function createProjectView(app, projectId) {
   let presenter = null;
   async function present() {
     if (presenter) return;
-    const url = st.result?.pdfUrl || (await api.call('compile:lastPdf', projectId).catch(() => null));
+    const url = st.result?.pdfUrl || (await api.call('compile:lastPdf', projectId, st.target).catch(() => null));
     if (!url) { toast('Compila primero para poder presentar'); return; }
     try {
       presenter = await createPresenter(url, {
@@ -883,7 +1070,7 @@ export function createProjectView(app, projectId) {
 
   async function syncFromPdf({ page, x, y }) {
     try {
-      const res = await api.call('synctex:fromPdf', projectId, page, x, y);
+      const res = await api.call('synctex:fromPdf', projectId, page, x, y, st.target);
       if (!res) return;
       await openFile(res.file, { line: res.line });
       editor.flash(res.line);

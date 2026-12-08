@@ -1,7 +1,7 @@
 {
   "name": "folio",
   "productName": "Folio",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Organizador y editor LaTeX local (un Overleaf de escritorio, sin Docker).",
   "main": "electron/main.js",
   "license": "AGPL-3.0-only",
@@ -12,7 +12,8 @@
     "import": "node scripts/import-cli.mjs",
     "demo": "node scripts/demo-workspace.mjs",
     "dist": "node scripts/build.mjs && electron-builder --win",
-    "dist:portable": "node scripts/build.mjs && electron-builder --win portable"
+    "dist:portable": "node scripts/build.mjs && electron-builder --win zip",
+    "icon": "electron scripts/render-icon.cjs"
   },
   "build": {
     "appId": "local.folio.latex",
@@ -28,15 +29,25 @@
     "win": {
       "target": [
         "nsis",
-        "portable"
+        "zip"
       ],
       "icon": "build/icon.png"
     },
     "nsis": {
       "oneClick": false,
+      "perMachine": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
-    }
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Folio",
+      "artifactName": "${productName}-Setup-${version}.${ext}"
+    },
+    "electronLanguages": [
+      "es",
+      "es-419",
+      "en-US"
+    ],
+    "artifactName": "${productName}-${version}-${arch}.${ext}"
   },
   "dependencies": {
     "adm-zip": "^0.6.1"

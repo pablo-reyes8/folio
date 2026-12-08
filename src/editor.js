@@ -189,7 +189,7 @@ function envApply(env) {
 
 // ---------------------------------------------------------------- vista
 
-export function createEditor({ onChange, onSave, onCompile, onSyncToPdf, onDefinition, onContextMenu, getProjectData, dark = false, fontSize = 14, wrap = true }) {
+export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPdf, onDefinition, onContextMenu, getProjectData, dark = false, fontSize = 14, wrap = true }) {
   const themeC = new Compartment();
   const hlC = new Compartment();
   const wrapC = new Compartment();
@@ -217,7 +217,7 @@ export function createEditor({ onChange, onSave, onCompile, onSyncToPdf, onDefin
     hlC.of(syntaxHighlighting(dark ? darkHL : lightHL)),
     wrapC.of(wrap ? EditorView.lineWrapping : []),
     roC.of(EditorState.readOnly.of(false)),
-    EditorView.updateListener.of((u) => { if (u.docChanged) onChange?.(u); }),
+    EditorView.updateListener.of((u) => { if (u.docChanged) onChange?.(u); if (u.docChanged || u.selectionSet) onCursor?.(); }),
     EditorView.domEventHandlers({
       // Ctrl + clic: ir a la definición (\ref -> \label, \cite -> .bib, \input -> archivo)
       mousedown: (e, v) => {

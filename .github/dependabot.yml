@@ -1,0 +1,26 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      codemirror:
+        patterns: ["@codemirror/*", "@lezer/*", "codemirror"]
+      build-tooling:
+        patterns: ["esbuild", "electron-builder"]
+      fonts:
+        patterns: ["@fontsource/*"]
+    ignore:
+      # Electron major updates change Chromium and Node; upgrade them by hand.
+      - dependency-name: electron
+        update-types: ["version-update:semver-major"]
+      - dependency-name: pdfjs-dist
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

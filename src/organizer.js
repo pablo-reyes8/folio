@@ -617,7 +617,7 @@ export function createOrganizer(app) {
 
     side.append(
       h('div.side-brand',
-        h('span.wordmark', 'Folio'),
+        h('span.brand', brandMark(), h('span.wordmark', 'Folio')),
         h('button.theme-btn', {
           title: app.state.settings.theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
           'aria-label': 'Cambiar tema',
@@ -975,4 +975,15 @@ export function createOrganizer(app) {
       requestAnimationFrame(() => main.querySelector(`[data-rel="${CSS.escape(rel)}"]`)?.scrollIntoView({ block: 'center' }));
     },
   };
+}
+
+/** La marca de Folio (la misma del ícono de la app, en claro sobre la barra oscura). */
+function brandMark() {
+  const el = document.createElement('span');
+  el.className = 'brand-mark';
+  el.innerHTML = '<svg viewBox="0 0 1024 1024" width="22" height="22" aria-hidden="true">'
+    + '<path d="M 232 64 H 712 L 960 312 V 792 A 168 168 0 0 1 792 960 H 232 A 168 168 0 0 1 64 792 V 232 A 168 168 0 0 1 232 64 Z" fill="currentColor"/>'
+    + '<path d="M 712 64 V 256 A 56 56 0 0 0 768 312 H 960 Z" fill="var(--panel-mute)"/>'
+    + '<text x="482" y="752" font-family="Latin Modern Roman" font-style="italic" font-size="700" fill="var(--panel)" text-anchor="middle">f</text></svg>';
+  return el;
 }

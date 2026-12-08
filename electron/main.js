@@ -320,7 +320,7 @@ handle('compile:run', async (id, opts = {}) => {
   const p = project(id);
   const dir = ws.abs(p.rel);
   const meta = ws.projectMeta(dir);
-  const mainFile = opts.mainFile || ws.resolveMainFile(dir, meta);
+  const mainFile = targetFile(id, opts.mainFile);
   const s = settings.load();
   const res = await compiler.compile({
     projectId: id, projectDir: dir, mainFile, engine: opts.engine || meta.compiler || s.defaultCompiler, settings: s,
@@ -334,10 +334,15 @@ handle('compile:run', async (id, opts = {}) => {
   return { ...res, mainFile };
 });
 handle('compile:cancel', (id) => compiler.cancel(id));
-handle('compile:lastPdf', (id) => {
+/** Documento a compilar: el que pide la interfaz (si es un .tex del proyecto) o el principal. */
+function targetFile(id, file) {
   const p = project(id);
   const dir = ws.abs(p.rel);
-  const main = ws.resolveMainFile(dir, ws.projectMeta(dir));
+  if (file && /\.(tex|ltx)$/i.test(file)) { ws.inProject(dir, file); if (fs.existsSync(path.join(dir, file))) return file; }
+  return ws.resolveMainFile(dir, ws.projectMeta(dir));
+}
+handle('compile:lastPdf', (id, file) => {
+  const main = targetFile(id, file);
   const f = compiler.lastPdf(id, main);
   if (!f) return null;
   return `folio://build/${id}/${path.relative(compiler.buildDir(id), f).split(path.sep).map(encodeURIComponent).join('/')}`;
@@ -361,23 +366,22 @@ handle('compile:thumbStatus', () => {
 handle('compile:thumbs', () => {
   try { return fs.readdirSync(thumbsDir()).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)); } catch { return []; }
 });
-handle('compile:savePdf', async (id) => {
+handle('compile:savePdf', async (id, file) => {
   const p = project(id);
-  const dir = ws.abs(p.rel);
-  const f = compiler.lastPdf(id, ws.resolveMainFile(dir, ws.projectMeta(dir)));
+  const main = targetFile(id, file);
+  const f = compiler.lastPdf(id, main);
   if (!f) throw new Error('Todavía no hay PDF: compila primero');
-  const r = await dialog.showSaveDialog(win, { title: 'Guardar PDF', defaultPath: p.name + '.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  const isMain = main === ws.resolveMainFile(ws.abs(p.rel), ws.projectMeta(ws.abs(p.rel)));
+  const r = await dialog.showSaveDialog(win, { title: 'Guardar PDF', defaultPath: (isMain ? p.name : path.basename(main).replace(/\.\w+$/, '')) + '.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled || !r.filePath) return null;
   fs.copyFileSync(f, r.filePath);
   return r.filePath;
 });
-handle('synctex:fromCode', (id, file, line, column) => {
-  const p = project(id); const dir = ws.abs(p.rel);
-  return compiler.syncFromCode({ projectId: id, mainFile: ws.resolveMainFile(dir, ws.projectMeta(dir)), file, line, column, settings: settings.load() });
+handle('synctex:fromCode', (id, file, line, column, target) => {
+  return compiler.syncFromCode({ projectId: id, mainFile: targetFile(id, target), file, line, column, settings: settings.load() });
 });
-handle('synctex:fromPdf', (id, page, x, y) => {
-  const p = project(id); const dir = ws.abs(p.rel);
-  return compiler.syncFromPdf({ projectId: id, mainFile: ws.resolveMainFile(dir, ws.projectMeta(dir)), page, x, y, settings: settings.load() });
+handle('synctex:fromPdf', (id, page, x, y, target) => {
+  return compiler.syncFromPdf({ projectId: id, mainFile: targetFile(id, target), page, x, y, settings: settings.load() });
 });
 
 // observar cambios hechos fuera de la app (Explorador, otros editores, IA, etc.)
