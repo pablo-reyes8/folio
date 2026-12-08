@@ -96,7 +96,7 @@ export function createProjectView(app, projectId) {
   // ------------------------------------------------------------ editor + visores
 
   const editor = createEditor({
-    dark: S.theme === 'dark', fontSize: S.editorFontSize, wrap: S.wrapLines,
+    dark: app.isDark(), fontSize: S.editorFontSize, wrap: S.wrapLines,
     getProjectData: () => st.data,
     onChange: () => onEdit(),
     onCursor: () => outlineCursorSoon(),
@@ -1214,6 +1214,6 @@ export function createProjectView(app, projectId) {
     el: root,
     leave,
     saveAll,
-    applySettings(s) { editor.setTheme(s.theme === 'dark', s.editorFontSize); editor.setWrap(s.wrapLines); },
+    applySettings(s) { editor.setTheme(app.isDark(), s.editorFontSize); editor.setWrap(s.wrapLines); },
   };
 }

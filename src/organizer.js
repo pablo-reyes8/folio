@@ -619,10 +619,10 @@ export function createOrganizer(app) {
       h('div.side-brand',
         h('span.brand', brandMark(), h('span.wordmark', 'Folio')),
         h('button.theme-btn', {
-          title: app.state.settings.theme === 'dark' ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
+          title: app.isDark() ? 'Cambiar a tema claro' : 'Cambiar a tema oscuro',
           'aria-label': 'Cambiar tema',
           onclick: () => app.toggleTheme(),
-        }, icon(app.state.settings.theme === 'dark' ? 'sun' : 'moon')),
+        }, icon(app.isDark() ? 'sun' : 'moon')),
       ),
       h('nav.side-nav',
         navItem('Todos los proyectos', 'layers', { kind: 'folder', rel: '' }, projects().length),

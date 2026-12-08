@@ -42,7 +42,7 @@ function thumbsDir() { return path.join(app.getPath('userData'), 'thumbs'); }
 
 function createWindow() {
   const s = settings.load();
-  const dark = s.theme === 'dark';
+  const dark = s.theme === 'dark' || (s.theme !== 'light' && nativeTheme.shouldUseDarkColors);
   win = new BrowserWindow({
     width: 1480, height: 920, minWidth: 980, minHeight: 600,
     backgroundColor: dark ? '#161616' : '#eeeeee',
@@ -177,7 +177,7 @@ handle('ws:chooseRoot', async () => {
 handle('ws:useRoot', (dir) => useRoot(dir));
 /** Bienvenida: elegir un backup (carpetas con .zip) e importarlo en la carpeta de proyectos. */
 handle('ws:importBackupDialog', async () => {
-  const r = await dialog.showOpenDialog(win, { title: 'Elegir el backup (p. ej. proyectos-para-overleaf)', properties: ['openDirectory'] });
+  const r = await dialog.showOpenDialog(win, { title: 'Elegir el backup (la carpeta con un .zip por proyecto)', properties: ['openDirectory'] });
   if (r.canceled || !r.filePaths[0]) return null;
   const rep = importer.importTree(r.filePaths[0], '', (label) => win?.webContents.send('import:progress', label));
   rescan();
@@ -233,7 +233,7 @@ handle('ws:exportBackup', async () => {
   const r = await dialog.showOpenDialog(win, { title: 'Carpeta donde guardar el backup', properties: ['openDirectory', 'createDirectory'] });
   if (r.canceled || !r.filePaths[0]) return null;
   const stamp = new Date().toISOString().slice(0, 10);
-  const out = path.join(r.filePaths[0], `proyectos-para-overleaf-${stamp}`);
+  const out = path.join(r.filePaths[0], `Backup Folio ${stamp} (zips para Overleaf)`);
   const res = importer.exportBackup(out, (rel, n, total) => win?.webContents.send('import:progress', `${n}/${total} ${rel}`));
   shell.openPath(out);
   return res;

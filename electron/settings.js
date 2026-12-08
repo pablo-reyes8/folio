@@ -6,7 +6,7 @@ const { app } = require('electron');
 
 const DEFAULTS = {
   workspace: null,          // carpeta raíz donde viven carpetas y proyectos
-  theme: 'light',           // 'light' | 'dark'
+  theme: 'system',          // 'system' (el de Windows) | 'light' | 'dark'
   editorFontSize: 14,
   defaultCompiler: 'auto',  // auto | pdflatex | xelatex | lualatex
   autoCompile: false,       // compilar al dejar de escribir
@@ -45,11 +45,11 @@ function save(patch) {
 
 /**
  * Carpeta de proyectos sugerida. Nunca dentro de la app: así Folio se clona de GitHub
- * y los proyectos viven aparte. En desarrollo: al lado del repo (../proyectos-overleaf).
+ * y los proyectos viven aparte. En desarrollo: al lado del repo (../Mis proyectos LaTeX).
  */
 function defaultWorkspace() {
-  if (!app.isPackaged) return path.join(__dirname, '..', '..', 'proyectos-overleaf');
-  return path.join(app.getPath('documents'), 'Proyectos Overleaf');
+  if (!app.isPackaged) return path.join(__dirname, '..', '..', 'Mis proyectos LaTeX');
+  return path.join(app.getPath('documents'), 'Mis proyectos LaTeX');
 }
 
 module.exports = { load, save, defaultWorkspace };

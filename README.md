@@ -98,7 +98,8 @@ Download `Folio-Setup-x.y.z.exe` from [Releases](https://github.com/pablo-reyes8
 git clone https://github.com/pablo-reyes8/folio.git
 cd folio
 npm install
-npm run dist        # release/Folio-Setup-x.y.z.exe and release/Folio-x.y.z-x64.zip
+npm run dist             # release/Folio-Setup-x.y.z.exe
+npm run dist:portable    # release/Folio-x.y.z-x64.zip (unzip once, run Folio.exe)
 ```
 
 The installer runs per user (no admin rights), adds Start menu and desktop shortcuts, and opens in under a second. The `.zip` is a portable alternative: unzip it once and run `Folio.exe`.
@@ -123,12 +124,12 @@ On first launch Folio asks where your projects live:
 Want to try it without your own projects? `npm run demo` creates a sample workspace with nine documents. Then open it from *Settings → Projects folder*.
 
 > [!IMPORTANT]
-> The app and your projects are kept apart. This repository contains only the app. Your projects live in a separate folder (by default `../proyectos-overleaf`, next to the repo) and are never committed.
+> The app and your projects are kept apart. This repository contains only the app. Your projects live in a separate folder (by default `Documents\Mis proyectos LaTeX`, or `../Mis proyectos LaTeX` next to the repo when running from source) and are never committed.
 
 ## How your work is stored
 
 ```
-proyectos-overleaf/
+Mis proyectos LaTeX/
 ├── Papers/                                  ← a folder (nest as deep as you like)
 │   ├── .folio-folder.json                   ← folder description (optional)
 │   └── Monetary Shocks and Credit Supply/   ← a project
@@ -146,7 +147,7 @@ proyectos-overleaf/
 | Settings | `%APPDATA%\folio\settings.json` |
 
 - A directory is a **project** if it has a `.folio.json` or a `.tex` file at its root. Otherwise it is a **folder**.
-- **Settings → Make backup** writes `proyectos-para-overleaf-YYYY-MM-DD/`: the same folder tree with one `.zip` per project. Each zip uploads to Overleaf as is, and the whole folder can be imported back into Folio from the welcome screen, *New → Import folder*, or `npm run import -- "<folder>"`.
+- **Settings → Make backup** writes `Backup Folio YYYY-MM-DD (zips para Overleaf)/`: the same folder tree with one `.zip` per project. Each zip uploads to Overleaf as is, and the whole folder can be imported back into Folio from the welcome screen, *New → Import folder*, or `npm run import -- "<folder>"`.
 
 ## Keyboard shortcuts
 

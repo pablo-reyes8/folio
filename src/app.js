@@ -35,11 +35,16 @@ const app = {
     return this.state.settings;
   },
   toggleTheme() {
-    return this.setSetting({ theme: this.state.settings.theme === 'dark' ? 'light' : 'dark' }).then(() => this.organizer?.renderChrome?.());
+    return this.setSetting({ theme: this.isDark() ? 'light' : 'dark' }).then(() => this.organizer?.renderChrome?.());
   },
   thumbUrl(id) { return `folio://thumb/${id}?v=${this.state.thumbVersion[id] || 0}`; },
   thumbUpdated(id) { this.state.thumbs.add(id); this.state.thumbVersion[id] = Date.now(); },
 
+  /** Tema efectivo: el elegido, o el de Windows si está en «Sistema». */
+  isDark() {
+    const t = this.state.settings.theme;
+    return t === 'dark' || (t !== 'light' && darkQuery.matches);
+  },
   setTitlebar(view) {
     const css = getComputedStyle(document.documentElement);
     const color = css.getPropertyValue(view === 'project' ? '--chrome' : '--canvas').trim();
@@ -150,7 +155,7 @@ const app = {
     await modal({
       title: 'Ajustes', width: 560, cls: 'settings',
       body: [
-        h('div.set-row', h('div.set-label', 'Apariencia'), segmented([{ value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }], s.theme, (v) => this.setSetting({ theme: v }).then(() => this.organizer?.renderChrome?.()))),
+        h('div.set-row', h('div.set-label', 'Apariencia'), segmented([{ value: 'system', label: 'Sistema' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }], s.theme || 'system', (v) => this.setSetting({ theme: v }).then(() => this.organizer?.renderChrome?.()))),
         h('div.set-row', h('div.set-label', 'Tamaño de letra del editor'), font),
         h('div.set-row', h('div.set-label', 'Ajustar líneas largas'), segmented([{ value: true, label: 'Sí' }, { value: false, label: 'No' }], s.wrapLines, (v) => this.setSetting({ wrapLines: v }))),
         h('div.set-row', h('div.set-label', 'Motor por defecto'), segmented([{ value: 'auto', label: 'Automático' }, { value: 'pdflatex', label: 'pdfLaTeX' }, { value: 'xelatex', label: 'XeLaTeX' }, { value: 'lualatex', label: 'LuaLaTeX' }], s.defaultCompiler, (v) => this.setSetting({ defaultCompiler: v }))),
@@ -242,8 +247,17 @@ function debounceFrame(fn) {
   return () => { if (t) return; t = setTimeout(() => { t = null; fn(); }, 400); };
 }
 
+const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
+// Con el tema en «Sistema», seguir a Windows en vivo.
+darkQuery.addEventListener('change', () => {
+  if (app.state.settings.theme === 'light' || app.state.settings.theme === 'dark') return;
+  applyTheme();
+  app.projectView?.applySettings(app.state.settings);
+  app.organizer?.renderChrome?.();
+});
+
 function applyTheme() {
-  document.documentElement.dataset.theme = app.state.settings.theme;
+  document.documentElement.dataset.theme = app.isDark() ? 'dark' : 'light';
   app.setTitlebar(document.body.dataset.view === 'project' ? 'project' : 'organizer');
 }
 
@@ -280,7 +294,7 @@ function showWelcome() {
           await done();
         }) },
           h('span.welcome-opt-title', 'Importar un backup'),
-          h('span.welcome-opt-text', 'La carpeta con un .zip por proyecto (formato Overleaf, como proyectos-para-overleaf). Se descomprime en ', h('strong', suggested || 'tu carpeta de proyectos'), '.')),
+          h('span.welcome-opt-text', 'La carpeta con un .zip por proyecto (el formato de descarga de Overleaf). Se descomprime en ', h('strong', suggested || 'tu carpeta de proyectos'), '.')),
         h('button.welcome-opt', { onclick: () => run(async () => { await api.call('ws:useRoot', suggested); await done(); }) },
           h('span.welcome-opt-title', 'Empezar con una carpeta vacía'),
           h('span.welcome-opt-text', suggested || '')),
