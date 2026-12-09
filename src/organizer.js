@@ -65,6 +65,13 @@ export function createOrganizer(app) {
   function childFolders(rel) {
     return folders().filter((f) => f.parent === rel).sort((a, b) => collator.compare(a.name, b.name));
   }
+  const lastChange = (rel) => descendants(rel).reduce((m, p) => Math.max(m, p.mtime), 0);
+  /** Las carpetas del área principal siguen el mismo criterio de tiempo que los proyectos. */
+  function sortFolders(list) {
+    if (app.state.settings.organizerSort !== 'modified') return list;
+    const last = new Map(list.map((f) => [f.rel, lastChange(f.rel)]));
+    return [...list].sort((a, b) => last.get(b.rel) - last.get(a.rel));
+  }
   function allTags() {
     const m = new Map();
     for (const p of projects()) for (const t of p.meta.tags || []) m.set(t, (m.get(t) || 0) + 1);
@@ -116,7 +123,7 @@ export function createOrganizer(app) {
     return applyShow({
       title: rel ? f?.name || rel.split('/').pop() : 'Todos los proyectos',
       folder: f, rel,
-      folders: childFolders(rel),
+      folders: sortFolders(childFolders(rel)),
       projects: sortProjects(visible),
       hiddenArchived: here.length - visible.length,
       flat: false,
@@ -497,10 +504,10 @@ export function createOrganizer(app) {
       oncontextmenu: (e) => { e.preventDefault(); if (!st.selected.has(p.rel)) select(p, {}); projectMenu(p, { x: e.clientX, y: e.clientY }); },
       onkeydown: (e) => { if (e.key === 'Enter') app.openProject(p.id); },
     },
-      h('div.row-name', h('span.row-page', { class: p.docClass === 'beamer' ? 'landscape' : '' }), h('span.row-title', p.name), p.meta.favorite ? icon('star', { filled: true, cls: 'fav' }) : null),
+      h('div.row-name', docMark(p), h('span.row-title', p.name), p.meta.favorite ? icon('star', { filled: true, cls: 'fav' }) : null),
       h('div.row-cell.row-doc', p.docTitle || ''),
       h('div.row-cell', flat ? (p.parent || 'Raíz') : statusLabel(p.meta.status)),
-      h('div.row-cell.num', timeAgo(p.mtime)),
+      h('div.row-cell.num', { title: fullDate(p.mtime) }, timeAgo(p.mtime)),
       h('div.row-cell.num', String(p.files)),
     );
     draggable(row, () => (st.selected.has(p.rel) ? [...st.selected] : [p.rel]));
@@ -544,7 +551,7 @@ export function createOrganizer(app) {
       onkeydown: (e) => { if (e.key === 'Enter') go({ kind: 'folder', rel: f.rel }); },
       oncontextmenu: (e) => { e.preventDefault(); folderMenu(f, { x: e.clientX, y: e.clientY }); },
     },
-      h('div.row-name', icon('folder', { cls: 'row-folder-icon' }), h('span.row-title', f.name)),
+      h('div.row-name', h('span.row-mark', icon('folder', { cls: 'row-folder-icon', size: 22 })), h('span.row-title', f.name)),
       h('div.row-cell.row-doc', f.meta.description || ''),
       h('div.row-cell', st.query ? (f.parent || 'Raíz') : 'Carpeta'),
       h('div.row-cell.num', last ? timeAgo(last) : ''),
@@ -904,7 +911,7 @@ export function createOrganizer(app) {
       ),
       h('dl.facts',
         h('dt', 'Archivos'), h('dd', `${p.files} · ${formatSize(p.size)}`),
-        h('dt', 'Modificado'), h('dd', timeAgo(p.mtime)),
+        h('dt', 'Modificado'), h('dd', { title: fullDate(p.mtime) }, timeAgo(p.mtime)),
         m.lastCompiled ? [h('dt', 'Compilado'), h('dd', timeAgo(m.lastCompiled))] : null,
         m.lastOpened ? [h('dt', 'Abierto'), h('dd', timeAgo(m.lastOpened))] : null,
         m.created ? [h('dt', 'Creado'), h('dd', new Date(m.created).toLocaleDateString('es', { day: 'numeric', month: 'short', year: 'numeric' }))] : null,
@@ -975,6 +982,34 @@ export function createOrganizer(app) {
       requestAnimationFrame(() => main.querySelector(`[data-rel="${CSS.escape(rel)}"]`)?.scrollIntoView({ block: 'center' }));
     },
   };
+}
+
+const fullDate = (ms) => (ms ? new Date(ms).toLocaleString('es', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+
+// Iconos de la vista de lista: dicen de un vistazo qué tipo de documento es.
+const DOC_MARKS = {
+  // diapositiva apaisada con su barra de título
+  slides: ['Presentación', '<rect class="m-sheet" x="1.5" y="6.5" width="29" height="21" rx="2.5"/>'
+    + '<path class="m-band" d="M1.5 9a2.5 2.5 0 0 1 2.5-2.5h24A2.5 2.5 0 0 1 30.5 9v4h-29z"/>'
+    + '<circle class="m-ink" cx="7" cy="18" r="1.2"/><circle class="m-ink" cx="7" cy="22.5" r="1.2"/>'
+    + '<path class="m-line" d="M10.5 18h14M10.5 22.5h9"/>'],
+  // artículo: hoja con esquina doblada, título centrado y texto
+  article: ['Documento', '<path class="m-sheet" d="M7 1.5h13l7.5 7.5v19a2.5 2.5 0 0 1-2.5 2.5H7A2.5 2.5 0 0 1 4.5 28V4A2.5 2.5 0 0 1 7 1.5z"/>'
+    + '<path class="m-fold" d="M20 1.5V7a2 2 0 0 0 2 2h5.5z"/>'
+    + '<path class="m-title" d="M10 13h12"/><path class="m-line" d="M9 18h14M9 21.5h14M9 25h9"/>'],
+  // libro, informe o tesis: hoja con lomo
+  book: ['Libro, informe o tesis', '<rect class="m-sheet" x="4.5" y="1.5" width="23" height="29" rx="2.5"/>'
+    + '<path class="m-band" d="M4.5 4A2.5 2.5 0 0 1 7 1.5h3v29H7A2.5 2.5 0 0 1 4.5 28z"/>'
+    + '<path class="m-title" d="M14 9h9"/><path class="m-line" d="M14 13.5h6M14 25h9"/>'],
+  // sin archivo .tex
+  empty: ['Sin archivo .tex', '<rect class="m-empty" x="4.5" y="1.5" width="23" height="29" rx="2.5"/>'],
+};
+function docMark(p) {
+  const cls = p.docClass || '';
+  const kind = !p.mainFile ? 'empty' : /^beamer/.test(cls) ? 'slides' : /book|report|reprt|memoir|thesis|tesis/i.test(cls) ? 'book' : 'article';
+  const el = h('span.row-mark', { title: DOC_MARKS[kind][0] });
+  el.innerHTML = `<svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">${DOC_MARKS[kind][1]}</svg>`;
+  return el;
 }
 
 /** La marca de Folio (la misma del ícono de la app, en claro sobre la barra oscura). */

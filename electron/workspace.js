@@ -110,6 +110,17 @@ function projectStats(dir) {
   return { files, size, mtime, texFiles };
 }
 
+/**
+ * Fecha de última modificación. Un proyecto traído de otra herramienta puede guardar su fecha
+ * original en `dated: { at, until }`: vale mientras no se haya tocado ningún archivo después
+ * de `until`; a partir de la primera edición manda la fecha real de los archivos.
+ */
+function modifiedAt(meta, filesMtime) {
+  const at = Date.parse(meta.dated?.at);
+  const until = Date.parse(meta.dated?.until);
+  return at && until && filesMtime <= until ? at : filesMtime;
+}
+
 /** Escanea todo el workspace. Devuelve listas planas; la interfaz arma el árbol. */
 function scan() {
   if (!root) return { root: null, folders: [], projects: [] };
@@ -137,7 +148,7 @@ function scan() {
         const mainFile = resolveMainFile(p, meta, st.texFiles);
         projects.push({
           type: 'project', id: meta.id, name: e.name, rel, parent, meta,
-          files: st.files, size: st.size, mtime: st.mtime, texFiles: st.texFiles,
+          files: st.files, size: st.size, mtime: modifiedAt(meta, st.mtime), texFiles: st.texFiles,
           mainFile, ...docInfo(p, mainFile),
         });
       } else {
@@ -422,6 +433,7 @@ function duplicateProject(rel) {
   meta.created = new Date().toISOString();
   meta.lastOpened = null;
   meta.lastCompiled = null;
+  delete meta.dated; // la copia es nueva
   writeJSON(path.join(dst, PROJECT_MARKER), meta);
   return relOf(dst);
 }

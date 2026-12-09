@@ -84,6 +84,12 @@ export function createPdfView({ onDoubleClick, onState } = {}) {
       p.textLayer = tl;
       const layer = new pdfjs.TextLayer({ textContentSource: page.streamTextContent(), container: tl, viewport: cssViewport });
       await layer.render();
+      // tope al final de la capa: evita que la selección salte a toda la página al pasar por un hueco
+      tl.append(h('div.endOfContent'));
+      tl.addEventListener('pointerdown', () => {
+        tl.classList.add('selecting');
+        window.addEventListener('pointerup', () => tl.classList.remove('selecting'), { once: true });
+      });
     } catch { /* sin texto */ }
     try {
       const annots = await page.getAnnotations();

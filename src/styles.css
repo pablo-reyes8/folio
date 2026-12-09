@@ -387,7 +387,7 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .table { display: flex; flex-direction: column; gap: 1px; }
 .row {
   display: grid; grid-template-columns: minmax(200px, 2.2fr) minmax(160px, 2.6fr) minmax(110px, 1.2fr) 120px 70px; gap: 16px; align-items: center;
-  height: 42px; padding: 0 12px; border-radius: var(--r); color: var(--graphite); transition: background-color 100ms ease;
+  height: 46px; padding: 0 12px; border-radius: var(--r); color: var(--graphite); transition: background-color 100ms ease;
 }
 .row:not(.row-head):hover { background: var(--tone-1); }
 .row.selected { background: var(--tone-2) !important; color: var(--ink); }
@@ -396,8 +396,16 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .row-name { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink); font-weight: 600; letter-spacing: -0.01em; }
 .row-title, .row-cell { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row-doc { color: var(--ash); }
-.row-page { width: 14px; height: 18px; background: var(--paper); border-radius: 2px; flex: none; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
-.row-page.landscape { width: 18px; height: 13.5px; }
+.row-mark { width: 32px; height: 32px; flex: none; display: grid; place-items: center; }
+.row-mark svg { overflow: visible; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.12)); }
+.row-mark .m-sheet { fill: #fff; stroke: rgba(0, 0, 0, 0.18); }
+.row-mark .m-fold { fill: #d9d9d9; }
+.row-mark .m-band { fill: #3a3a3a; }
+:root[data-theme='dark'] .row-mark .m-band { fill: #6e6e6e; }
+.row-mark .m-ink { fill: #6a6a6a; }
+.row-mark .m-title { fill: none; stroke: #2b2b2b; stroke-width: 2; stroke-linecap: round; }
+.row-mark .m-line { fill: none; stroke: #b4b4b4; stroke-width: 1.4; stroke-linecap: round; }
+.row-mark .m-empty { fill: none; stroke: var(--mute); stroke-dasharray: 3 3; }
 .num { text-align: right; font-variant-numeric: tabular-nums; }
 
 /* vacío */
@@ -565,9 +573,9 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .page-ind { color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; margin-right: 6px; }
 .count { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--tone-2); font-size: 11px; font-weight: 600; display: inline-grid; place-items: center; }
 .count.bad { background: var(--danger); color: #fff; }
-.pdf-scroll { flex: 1; overflow: auto; min-height: 0; position: relative; }
+.pdf-scroll { flex: 1; overflow: auto; min-height: 0; position: relative; scrollbar-gutter: stable; }
 .pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px; min-width: min-content; }
-.pdf-page { position: relative; background: #fff; flex: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.pdf-page { --scale-round-x: 1px; --scale-round-y: 1px; position: relative; background: #fff; flex: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .pdf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pdf-message { padding: 60px 20px; color: var(--ash); text-align: center; }
 .pdf-empty { flex: 1; display: grid; place-items: center; }
@@ -577,12 +585,16 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .sync-mark.fade { opacity: 0; }
 
 /* capa de texto de pdf.js (selección) */
-.textLayer { position: absolute; inset: 0; overflow: hidden; line-height: 1; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1; user-select: text; caret-color: CanvasText; }
-.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
-.textLayer span.markedContent { top: 0; height: 0; }
-.textLayer ::selection { background: rgba(0, 80, 200, 0.25); }
+/* Capa de texto de pdf.js: el tamaño y el giro de cada fragmento llegan como variables CSS.
+   Sin estas reglas el texto seleccionable no coincide con el que se ve. */
+.textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; letter-spacing: normal; word-spacing: normal; text-align: initial; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1; user-select: text; caret-color: CanvasText;
+  --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
+.textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
+.textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
+.textLayer .markedContent { display: contents; }
+.textLayer ::selection { background: rgba(0, 90, 220, 0.28); color: transparent; }
 .textLayer br::selection { background: transparent; }
-.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: -1; cursor: default; user-select: none; }
+.textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }
 .linkLayer { position: absolute; inset: 0; z-index: 2; pointer-events: none; }
 .pdf-link { position: absolute; pointer-events: auto; cursor: pointer; border-radius: 2px; }

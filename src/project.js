@@ -30,6 +30,9 @@ export function createProjectView(app, projectId) {
     tabs: [],            // { path, kind, dirty, savedText }
     active: null,
     compiling: false,
+    edits: 0,            // cambios hechos en el editor (para saber si hay que recompilar)
+    compiledEdits: 0,
+    again: false,
     result: null,
     target: null,        // .tex cuyo PDF se muestra (el principal u otro documento completo)
     results: new Map(),  // último resultado de compilación por documento
@@ -100,7 +103,7 @@ export function createProjectView(app, projectId) {
     getProjectData: () => st.data,
     onChange: () => onEdit(),
     onCursor: () => outlineCursorSoon(),
-    onSave: () => { saveAll().then(() => compile()); },
+    onSave: () => compile(),
     onCompile: () => compile(),
     onSyncToPdf: () => syncToPdf(),
     onDefinition: (pos) => goToDefinition(pos),
@@ -214,7 +217,7 @@ export function createProjectView(app, projectId) {
         h('div.split',
           st.compiling
             ? h('button.btn.btn-primary.compile-btn', { onclick: () => api.call('compile:cancel', projectId) }, h('span.spinner'), h('span', 'Detener'))
-            : h('button.btn.btn-primary.compile-btn', { onclick: () => saveAll().then(() => compile()), title: 'Compilar (Ctrl+Enter / Ctrl+S)' }, icon('play', { size: 12 }), h('span', 'Compilar')),
+            : h('button.btn.btn-primary.compile-btn', { onclick: () => compile(), title: 'Compilar (Ctrl+Enter / Ctrl+S)' }, icon('play', { size: 12 }), h('span', 'Compilar')),
           h('button.btn.btn-primary.split-more', { title: 'Opciones de compilación', onclick: (e) => menu([
             { heading: 'Motor' },
             { label: 'Automático', checked: !engine, run: () => setEngine(null) },
@@ -745,11 +748,12 @@ export function createProjectView(app, projectId) {
   // ------------------------------------------------------------ guardar
 
   const autosave = debounce(() => saveAll(), 700);
-  const autoCompile = debounce(() => { if (app.state.settings.autoCompile) saveAll().then(() => compile()); }, 2200);
+  const autoCompile = debounce(() => { if (app.state.settings.autoCompile) compile(); }, 2200);
 
   function onEdit() {
     const t = st.tabs.find((x) => x.path === editor.path);
     if (!t) return;
+    st.edits++;
     if (!t.dirty) { t.dirty = true; renderTabs(); renderTree(); renderTop(); }
     outlineSoon();
     autosave();
@@ -779,12 +783,19 @@ export function createProjectView(app, projectId) {
 
   // ------------------------------------------------------------ compilar
 
+  /** Guarda y compila. Si se pide mientras ya compila y hubo cambios, repite al terminar. */
   async function compile() {
-    if (st.compiling || st.disposed) return;
+    if (st.disposed) return;
+    if (st.compiling) {
+      if (st.edits !== st.compiledEdits || targetFor(st.active) !== st.target) st.again = true;
+      return;
+    }
     const target = targetFor(st.active);
     if (!target) { toast('Este proyecto no tiene archivo .tex principal', { kind: 'error' }); return; }
-    if (target !== st.target) await switchTarget(target);
     st.compiling = true;
+    st.compiledEdits = st.edits;
+    await saveAll();
+    if (target !== st.target) await switchTarget(target);
     st.rawOutput = '';
     renderTop();
     renderPdfState();
@@ -795,7 +806,10 @@ export function createProjectView(app, projectId) {
     st.compileStatus = null;
     if (st.disposed) return;
     st.results.set(target, r);
-    if (st.target !== target) { renderTop(); return; }
+    const again = st.again && r.status !== 'cancelled';
+    st.again = false;
+    if (again) queueMicrotask(compile);
+    if (st.target !== target) { renderTop(); renderPdfState(); return; }
     st.result = r;
     if (r.installed?.length) toast(`Se instalaron paquetes que faltaban: ${r.installed.join(', ')}`);
     if (r.pdfUrl) {
@@ -1031,7 +1045,7 @@ export function createProjectView(app, projectId) {
       { label: 'Seleccionar todo', hint: 'Ctrl A', run: () => editor.exec('selectAll') },
       'sep',
       { label: 'Buscar y reemplazar', icon: 'search', hint: 'Ctrl F', run: () => editor.exec('search') },
-      { label: 'Compilar', icon: 'play', hint: 'Ctrl Enter', run: () => saveAll().then(() => compile()) },
+      { label: 'Compilar', icon: 'play', hint: 'Ctrl Enter', run: () => compile() },
     ], { x: e.clientX, y: e.clientY });
   }
 
@@ -1049,7 +1063,7 @@ export function createProjectView(app, projectId) {
       'sep',
       { label: 'Presentar', icon: 'present', hint: 'F5', run: () => present() },
       { label: 'Guardar PDF como…', icon: 'download', run: () => api.call('compile:savePdf', projectId, st.target).catch(errorToast) },
-      { label: 'Recompilar', icon: 'play', run: () => saveAll().then(() => compile()) },
+      { label: 'Recompilar', icon: 'play', run: () => compile() },
     ], { x: e.clientX, y: e.clientY });
   });
 
@@ -1172,8 +1186,7 @@ export function createProjectView(app, projectId) {
     if (e.key === 'F5') { e.preventDefault(); present(); return; }
     if (e.ctrlKey && k === 'p') { e.preventDefault(); quickOpen(); }
     else if (e.ctrlKey && k === 'w') { e.preventDefault(); if (st.active) closeTab(st.active); }
-    else if (e.ctrlKey && k === 's') { e.preventDefault(); saveAll().then(() => compile()); }
-    else if (e.ctrlKey && k === 'enter') { e.preventDefault(); saveAll().then(() => compile()); }
+    else if (e.ctrlKey && (k === 's' || k === 'enter')) { if (!e.defaultPrevented) { e.preventDefault(); compile(); } }
     else if (e.ctrlKey && k === 'tab') {
       e.preventDefault();
       const i = st.tabs.findIndex((t) => t.path === st.active);
