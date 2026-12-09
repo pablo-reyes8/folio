@@ -5,6 +5,7 @@ import { toast, errorToast, modal, prompt, confirm, menu, iconButton } from './l
 import { createEditor } from './editor.js';
 import { createPdfView, renderThumbnail, createPresenter } from './pdfview.js';
 import { computeStats } from './texstats.js';
+import { createSymbolPanel } from './symbols.js';
 
 const api = window.folio;
 const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp']);
@@ -131,6 +132,7 @@ export function createProjectView(app, projectId) {
       { label: 'En línea', hint: '$…$', run: () => editor.exec('inlineMath') },
       { label: 'Ecuación numerada', hint: 'equation', run: () => editor.exec('displayMath') },
     ], e.currentTarget) }, icon('math'), icon('chevronDown', { size: 10 })),
+    h('button.tool.fmt-sym', { title: 'Letras griegas, símbolos y ecuaciones', onclick: (e) => toggleSymbols(e.currentTarget) }, h('span.fmt-sym-glyph', 'Ω'), h('span.fmt-sym-label', 'Símbolos')),
     fmt('table', 'Insertar tabla', 'table'),
     fmt('image', 'Insertar figura', 'figure'),
     h('span.fmt-sep'),
@@ -141,6 +143,23 @@ export function createProjectView(app, projectId) {
     h('div.spacer'),
     h('button.tool.fmt-sync', { title: 'Ir a esta posición en el PDF (Ctrl Alt →)', onclick: () => syncToPdf() }, h('span', 'Ver en el PDF'), icon('arrowRight', { size: 13 })),
   );
+  // Panel flotante de símbolos: se queda abierto para insertar varios seguidos.
+  let symbols = null;
+  function closeSymbols() { symbols?.el.remove(); symbols = null; document.removeEventListener('mousedown', symbolsOutside, true); document.removeEventListener('keydown', symbolsKey, true); }
+  const symbolsOutside = (e) => { if (symbols && !symbols.el.contains(e.target) && !e.target.closest('.fmt-sym')) closeSymbols(); };
+  const symbolsKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closeSymbols(); editor.focus(); } };
+  function toggleSymbols(anchor) {
+    if (symbols) { closeSymbols(); return; }
+    symbols = createSymbolPanel({ onInsert: (text, opts) => editor.insert(text, opts) });
+    document.body.append(symbols.el);
+    const r = anchor.getBoundingClientRect();
+    const w = symbols.el.offsetWidth, hgt = symbols.el.offsetHeight;
+    symbols.el.style.left = Math.max(8, Math.min(r.left, innerWidth - w - 8)) + 'px';
+    symbols.el.style.top = Math.min(r.bottom + 6, Math.max(8, innerHeight - hgt - 8)) + 'px';
+    document.addEventListener('mousedown', symbolsOutside, true);
+    document.addEventListener('keydown', symbolsKey, true);
+  }
+
   const viewerHost = h('div.viewer-host');
   const tabsEl = h('div.tabs');
   const centerEmpty = h('div.center-empty');
@@ -481,7 +500,7 @@ export function createProjectView(app, projectId) {
         const isDir = n.type === 'dir';
         const open = st.expanded.has(n.path);
         const tab = st.tabs.find((t) => t.path === n.path);
-        const row = h(`div.frow${st.selectedPath === n.path ? '.sel' : ''}${st.active === n.path ? '.active' : ''}${n.path === main ? '.main' : ''}`, {
+        const row = h(`div.frow${st.selectedPath === n.path ? '.sel' : ''}${st.active === n.path ? '.active' : ''}${n.path === main ? '.main' : ''}${st.fresh?.has(n.path) || [...(st.fresh || [])].some((t) => n.path.startsWith(t + '/')) ? '.fresh' : ''}`, {
           style: { paddingLeft: 10 + depth * 14 + 'px' },
           title: n.path + (n.size != null ? ` · ${formatSize(n.size)}` : ''),
           onclick: () => {
@@ -517,8 +536,12 @@ export function createProjectView(app, projectId) {
       e.preventDefault(); e.stopPropagation();
       el.classList.add('drop-over');
     });
-    el.addEventListener('dragleave', () => el.classList.remove('drop-over'));
+    // dragleave se dispara al pasar sobre cada hijo: se cuenta para que el marco no parpadee
+    let depth = 0;
+    el.addEventListener('dragenter', () => { depth++; });
+    el.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; el.classList.remove('drop-over'); } });
     el.addEventListener('drop', async (e) => {
+      depth = 0;
       e.preventDefault(); e.stopPropagation();
       el.classList.remove('drop-over');
       const from = e.dataTransfer.getData('application/x-folio-file');
@@ -528,12 +551,7 @@ export function createProjectView(app, projectId) {
         renamePath(from, to);
       } else if (e.dataTransfer.files.length) {
         const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean);
-        try {
-          const done = await api.call('project:upload', projectId, destDir, paths);
-          if (destDir) st.expanded.add(destDir);
-          await refreshFiles();
-          toast(`${done.length} ${done.length === 1 ? 'elemento subido' : 'elementos subidos'}`);
-        } catch (err) { errorToast(err); }
+        runUpload(destDir, paths);
       }
     });
   }
@@ -583,14 +601,67 @@ export function createProjectView(app, projectId) {
     try { await api.call('project:createDir', projectId, path); st.expanded.add(path); if (dir) st.expanded.add(dir); saveExpanded(); await refreshFiles(); } catch (e) { errorToast(e); }
   }
   async function upload(dir, kind) {
+    const paths = await api.call('project:pickUpload', projectId, kind).catch(() => []);
+    if (paths.length) runUpload(dir, paths);
+  }
+
+  /**
+   * Sube archivos o carpetas. Si algo ya existe, pregunta; pocos archivos = aviso breve,
+   * muchos o carpetas = panel con barra de avance, y al final se resalta lo nuevo en el árbol.
+   */
+  async function runUpload(dir, paths) {
+    if (st.uploading) { toast('Ya hay una subida en curso'); return; }
     try {
-      const done = await api.call('project:uploadDialog', projectId, dir, kind);
-      if (!done.length) return;
+      const plan = await api.call('project:uploadPlan', projectId, dir, paths);
+      if (!plan.total) { toast('No hay archivos para subir'); return; }
+      let policy = 'rename';
+      if (plan.existingCount) {
+        const one = plan.existingCount === 1;
+        const shown = plan.existing.slice(0, 6);
+        const choice = await modal({
+          title: one ? `“${shown[0]}” ya existe` : `${plan.existingCount} archivos ya existen`,
+          width: 480,
+          body: [
+            h('p.modal-text', one ? 'Ya hay un archivo con ese nombre en esta carpeta. ¿Qué hacemos?' : 'Estos nombres ya están en la carpeta de destino. ¿Qué hacemos?'),
+            one ? null : h('ul.dup-list', shown.map((n) => h('li', n)), plan.existingCount > shown.length ? h('li.more', `y ${plan.existingCount - shown.length} más`) : null),
+            h('p.field-hint', 'Conservar ambos guarda lo nuevo como “nombre (1)”, “nombre (2)”… y no toca lo que ya tienes.'),
+          ],
+          actions: [
+            { label: 'Cancelar', value: 'cancel' },
+            { label: one ? 'Reemplazar' : 'Reemplazar todos', value: 'overwrite', danger: true },
+            { label: 'Conservar ambos', value: 'rename', primary: true },
+          ],
+        });
+        if (!choice || choice === 'cancel') return;
+        policy = choice;
+      }
+      st.uploading = true;
+      const big = plan.total > 3 || plan.folders > 0;
+      let panel = null, bar = null, label = null, off = null;
+      if (big) {
+        label = h('span', 'Preparando…');
+        bar = h('div.progress-bar', h('i'));
+        panel = h('div.progress-toast.upload-toast', h('div.progress-text', label), bar);
+        document.body.append(panel);
+        off = api.on('upload:progress', (p) => {
+          if (p.id !== projectId) return;
+          label.textContent = `Subiendo ${p.done} de ${p.total}${p.name ? ' · ' + p.name : ''}`;
+          bar.firstChild.style.width = (p.done / p.total) * 100 + '%';
+        });
+      }
+      let tops;
+      try { tops = await api.call('project:upload', projectId, dir, paths, policy); }
+      finally { st.uploading = false; off?.(); if (panel) { panel.classList.add('leaving'); setTimeout(() => panel.remove(), 220); } }
       if (dir) st.expanded.add(dir);
+      st.fresh = new Set(tops);
       await refreshFiles();
-      toast(`${done.length} ${done.length === 1 ? 'elemento subido' : 'elementos subidos'}`);
+      for (const t of tops) if (st.files.some((f) => f.type === 'dir' && f.path === t)) st.expanded.add(t);
+      renderTree();
+      setTimeout(() => { st.fresh = null; renderTree(); }, 2000);
+      const name = tops.length === 1 ? tops[0].split('/').pop() : null;
+      toast(plan.total === 1 ? `“${name}” subido` : `${plan.total} archivos subidos${name ? ' a “' + name + '”' : ''}`);
       collectProjectData();
-    } catch (e) { errorToast(e); }
+    } catch (e) { st.uploading = false; errorToast(e); }
   }
   async function renameDialog(n) {
     const name = await prompt({ title: 'Renombrar', value: n.name, okText: 'Renombrar', selectBase: n.type !== 'dir' });
@@ -1114,8 +1185,10 @@ export function createProjectView(app, projectId) {
     }
     const mainDir = dirname(st.project?.mainFile || '');
     const rel = (p) => (mainDir && p.startsWith(mainDir + '/') ? p.slice(mainDir.length + 1) : p);
+    const urls = new Set();
+    for (const f of tex.slice(0, 60)) for (const m of (await textOf(f.path)).matchAll(/\\(?:href|url)\{(https?:\/\/[^}\s]+)\}/g)) urls.add(m[1]);
     st.data = {
-      labels, citations,
+      labels, citations, urls: [...urls],
       images: files.filter((f) => IMAGE_EXT.has(ext(f.path)) || ext(f.path) === 'pdf' || ext(f.path) === 'eps').map((f) => rel(f.path)),
       texFiles: tex.map((f) => rel(f.path)),
       bibFiles: bib.map((f) => rel(f.path)),
@@ -1205,6 +1278,7 @@ export function createProjectView(app, projectId) {
   function dispose() {
     st.disposed = true;
     document.removeEventListener('keydown', onKey);
+    closeSymbols();
     offChanged();
     offOutput();
     offStatus();

@@ -592,7 +592,7 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
-.textLayer ::selection { background: rgba(0, 90, 220, 0.28); color: transparent; }
+.textLayer ::selection { background: rgba(255, 208, 0, 0.62); color: transparent; }
 .textLayer br::selection { background: transparent; }
 .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }
@@ -779,3 +779,37 @@ body.row-resizing, body.row-resizing * { cursor: row-resize !important; user-sel
 .brand { display: inline-flex; align-items: center; gap: 9px; }
 .brand-mark { display: inline-flex; color: var(--panel-ink); }
 .brand-mark svg { display: block; }
+
+/* ---- panel de símbolos */
+.fmt-sym { height: 28px; padding: 0 8px 0 7px; gap: 6px; color: var(--ash); }
+.fmt-sym-glyph { font: italic 17px/1 var(--serif); color: var(--ink); }
+.fmt-sym-label { font-size: 12.5px; }
+@container (max-width: 640px) { .fmt-sym-label { display: none; } }
+.sym-panel { position: fixed; z-index: 60; width: 440px; max-width: calc(100vw - 16px); height: 410px; max-height: calc(100vh - 16px); display: flex; flex-direction: column; background: var(--float); border-radius: 12px; box-shadow: var(--shadow-float); overflow: hidden; }
+.sym-search { margin: 10px 10px 0; height: 32px; padding: 0 11px; border: none; border-radius: var(--r); background: var(--tone-1); color: var(--ink); outline: none; font-size: 13px; user-select: text; }
+.sym-search:focus { box-shadow: 0 0 0 2px var(--tone-2); }
+.sym-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 8px 10px 4px; }
+.sym-tab { height: 26px; padding: 0 9px; border-radius: 6px; font-size: 12px; color: var(--ash); }
+.sym-tab:hover { background: var(--tone-1); color: var(--ink); }
+.sym-tab.on { background: var(--ink); color: var(--paper); }
+.sym-grid { flex: 1; min-height: 0; overflow: auto; padding: 6px 10px 10px; }
+.sym-cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.sym-cells.wide { grid-template-columns: repeat(4, 1fr); }
+.sym-cell { height: 62px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; padding: 4px 2px; border-radius: 8px; background: var(--tone-1); transition: background-color 80ms ease, transform 80ms ease; }
+.sym-cell:hover { background: var(--tone-2); }
+.sym-cell:active { transform: scale(0.96); }
+.sym-glyph { font: 400 22px/1.1 'Latin Modern Roman', 'Cambria Math', 'Segoe UI Symbol', serif; color: var(--ink); white-space: pre; text-align: center; }
+.sym-cell.tpl .sym-glyph { font-size: 18px; }
+.sym-cmd { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 500 10.5px var(--mono); color: var(--ash); }
+.sym-cell.tpl .sym-cmd { font: 500 11px var(--sans); }
+.sym-sep { margin: 10px 2px 6px; font-size: 11.5px; font-weight: 500; color: var(--mute); }
+.sym-none { padding: 40px 0; text-align: center; color: var(--mute); }
+.sym-hint { flex: none; padding: 8px 14px 10px; font: 11.5px var(--mono); color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: inset 0 1px 0 var(--tone-1); min-height: 34px; }
+
+/* ---- subidas */
+.frow.fresh { animation: row-fresh 1.8s ease-out; }
+@keyframes row-fresh { 0%, 35% { background: var(--tone-2); } 100% { background: transparent; } }
+.progress-toast.leaving { opacity: 0; transform: translateY(6px); transition: opacity 200ms ease, transform 200ms ease; }
+.dup-list { margin: 8px 0 4px; padding: 8px 12px; list-style: none; max-height: 150px; overflow: auto; background: var(--canvas); border-radius: var(--r); font: 12px/1.7 var(--mono); color: var(--graphite); }
+.dup-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dup-list .more { color: var(--mute); font-family: var(--sans); }

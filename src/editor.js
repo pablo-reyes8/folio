@@ -8,7 +8,7 @@ import {
 import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches, search, openSearchPanel } from '@codemirror/search';
 import { StreamLanguage, HighlightStyle, syntaxHighlighting, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
-import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete';
 import { stex } from '@codemirror/legacy-modes/mode/stex';
 import { python } from '@codemirror/legacy-modes/mode/python';
 import { json } from '@codemirror/legacy-modes/mode/javascript';
@@ -130,6 +130,8 @@ const ENVS = ['figure', 'table', 'tabular', 'equation', 'equation*', 'align', 'a
   'center', 'abstract', 'frame', 'columns', 'column', 'minipage', 'subfigure', 'threeparttable', 'tablenotes', 'proof',
   'theorem', 'lemma', 'proposition', 'definition', 'remark', 'gather', 'multline', 'cases', 'pmatrix', 'bmatrix', 'quote', 'verbatim', 'landscape'];
 
+const TRIGGER = /\\(includegraphics|includepdf|input|include|subfile|bibliography|addbibresource|ref|eqref|cref|Cref|autoref|pageref|vref|nameref|cite[a-zA-Z]*|nocite|begin|end|href|url)\*?(\[[^\]]*\])*(\{[^}]*)?$/;
+
 function latexCompletions(getProjectData) {
   return (ctx) => {
     const line = ctx.state.doc.lineAt(ctx.pos);
@@ -144,7 +146,8 @@ function latexCompletions(getProjectData) {
       let options = null;
       if (/^(ref|eqref|cref|Cref|pageref|autoref|vref|nameref|labelcref)$/.test(cmd)) options = data.labels.map((l) => ({ label: l.label, detail: l.file, type: 'variable' }));
       else if (/cite|^nocite$/i.test(cmd)) options = data.citations.map((c) => ({ label: c.key, detail: c.title, type: 'text' }));
-      else if (cmd === 'includegraphics') options = data.images.map((f) => ({ label: f, type: 'text' }));
+      else if (cmd === 'includegraphics' || cmd === 'includepdf') options = data.images.map((f) => ({ label: f, detail: /\//.test(f) ? '' : 'imagen', type: 'text' }));
+      else if (cmd === 'href' || cmd === 'url') options = [...new Set(['https://', 'mailto:', ...(data.urls || [])])].map((u) => ({ label: u, detail: /^(https:\/\/|mailto:)$/.test(u) ? '' : 'ya usado', type: 'text' }));
       else if (/^(input|include|subfile)$/.test(cmd)) options = data.texFiles.map((f) => ({ label: f.replace(/\.tex$/, ''), type: 'text' }));
       else if (/^(begin|end)$/.test(cmd)) options = ENVS.map((e) => ({ label: e, type: 'keyword' }));
       else if (/^(bibliography|addbibresource)$/.test(cmd)) options = data.bibFiles.map((f) => ({ label: cmd === 'bibliography' ? f.replace(/\.bib$/, '') : f, type: 'text' }));
@@ -187,6 +190,24 @@ function envApply(env) {
   };
 }
 
+// ---------------------------------------------------------------- insertar símbolos
+
+/** ¿Está la posición dentro de una fórmula? Recorre el texto anterior contando $, \[ \] y entornos matemáticos. */
+function inMath(before) {
+  const src = before.replace(/(^|[^\\])%.*$/gm, '$1').slice(-20000);
+  const re = /\\[[\]()]|\$\$|(?<!\\)\$|\\(begin|end)\{(?:equation|align|gather|multline|eqnarray|flalign|alignat)\*?\}|\\(begin|end)\{(?:displaymath|math)\}/g;
+  let inline = false, display = false;
+  for (const m of src.matchAll(re)) {
+    const t = m[0];
+    if (t === '\\[') display = true; else if (t === '\\]') display = false;
+    else if (t === '\\(') inline = true; else if (t === '\\)') inline = false;
+    else if (t === '$$') display = !display;
+    else if (t === '$') inline = !inline;
+    else if ((m[1] || m[2]) === 'begin') display = true; else display = false;
+  }
+  return inline || display;
+}
+
 // ---------------------------------------------------------------- vista
 
 export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPdf, onDefinition, onContextMenu, getProjectData, dark = false, fontSize = 14, wrap = true }) {
@@ -201,6 +222,15 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
     lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter({ openText: '▾', closedText: '▸' }),
     drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(), bracketMatching(), closeBrackets(),
     autocompletion({ override: [latexCompletions(getProjectData)], icons: false, activateOnTyping: true }),
+    // al abrir la llave de \includegraphics{, \input{, \ref{, \cite{… se ofrecen enseguida las opciones
+    EditorView.inputHandler.of((v, from, _to, text) => {
+      if (text !== '{' && text !== ',' && text !== '/') return false;
+      const line = v.state.doc.lineAt(from);
+      const before = line.text.slice(0, from - line.from);
+      const open = text === '{' ? before : before.match(/\\[a-zA-Z]+\*?(?:\[[^\]]*\])*\{[^}]*$/)?.[0];
+      if (open && TRIGGER.test(open) && (text === '{' || !/^\\(begin|end)/.test(open))) setTimeout(() => startCompletion(v), 30);
+      return false;
+    }),
     rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
     indentUnit.of('  '),
     flashField,
@@ -311,6 +341,28 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
     },
     setWrap(on) { cfg.wrap = on; view.dispatch({ effects: wrapC.reconfigure(on ? EditorView.lineWrapping : []) }); },
     focus() { view.focus(); },
+    /**
+     * Escribe un símbolo o plantilla en el cursor. ‸ marca dónde queda el cursor; la selección,
+     * si hay, entra en ese hueco. Si el símbolo es matemático y el cursor está en texto normal,
+     * lo envuelve en $…$ (o \[…\] si es un bloque).
+     */
+    insert(text, { math = false, block = false, wrap = false } = {}) {
+      const sel = view.state.selection.main;
+      const doc = view.state.doc;
+      const picked = doc.sliceString(sel.from, sel.to);
+      let body = text;
+      let at = body.indexOf('‸');
+      body = body.replace('‸', picked);
+      at = at < 0 ? body.length : at + picked.length;
+      if (!block && /\\[a-zA-Z]+$/.test(body) && /[a-zA-Z]/.test(doc.sliceString(sel.to, sel.to + 1))) { body += ' '; }
+      if ((math || wrap) && !block && !inMath(doc.sliceString(0, sel.from))) {
+        const multi = body.includes('\n');
+        const [a, b] = multi ? ['\\[\n', '\n\\]'] : ['$', '$'];
+        body = a + body + b; at += a.length;
+      }
+      view.dispatch({ changes: { from: sel.from, to: sel.to, insert: body }, selection: { anchor: sel.from + at }, scrollIntoView: true });
+      view.focus();
+    },
     /** Comandos de la barra de formato y del menú contextual. */
     exec(name) {
       const run = COMMANDS_EXEC[name];

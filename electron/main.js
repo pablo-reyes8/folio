@@ -288,28 +288,82 @@ handle('project:rename', (id, from, to) => {
   if (p.meta.mainFile === from) ws.updateProjectMeta(p.rel, { mainFile: to });
 });
 handle('project:delete', async (id, rel) => { await shell.trashItem(ws.inProject(projectDir(id), rel)); });
-handle('project:upload', (id, destDir, srcPaths) => {
-  const dir = ws.inProject(projectDir(id), destDir);
-  const done = [];
-  for (const src of srcPaths) {
-    const dst = path.join(dir, path.basename(src));
-    ws.copyDir(src, dst);
-    done.push(path.relative(projectDir(id), dst).split(path.sep).join('/'));
+// ---- subir archivos y carpetas: primero se planifica (para avisar de lo que ya existe) y luego se copia
+const SKIP_UPLOAD = new Set(['desktop.ini', 'Thumbs.db', '.DS_Store']);
+/** Todos los archivos de un origen (archivo o carpeta), con su ruta relativa al nombre del origen. */
+function uploadFiles(src) {
+  const base = path.basename(src);
+  const out = [];
+  const walk = (abs, rel) => {
+    let st; try { st = fs.statSync(abs); } catch { return; }
+    if (st.isDirectory()) {
+      let ents; try { ents = fs.readdirSync(abs, { withFileTypes: true }); } catch { return; }
+      if (!ents.length) out.push({ abs, rel, emptyDir: true });
+      for (const e of ents) if (!SKIP_UPLOAD.has(e.name)) walk(path.join(abs, e.name), rel + '/' + e.name);
+    } else out.push({ abs, rel });
+  };
+  walk(src, base);
+  return { base, isDir: fs.existsSync(src) && fs.statSync(src).isDirectory(), files: out };
+}
+/** "logo.png" -> "logo (1).png", "figuras" -> "figuras (1)"; el primer número libre. */
+function copyName(dir, name, isDir) {
+  const ext = isDir ? '' : path.extname(name);
+  const stem = name.slice(0, name.length - ext.length);
+  for (let i = 1; ; i++) {
+    const cand = `${stem} (${i})${ext}`;
+    if (!fs.existsSync(path.join(dir, cand))) return cand;
   }
-  return done;
+}
+handle('project:uploadPlan', (id, destDir, srcPaths) => {
+  const dir = ws.inProject(projectDir(id), destDir);
+  let total = 0, folders = 0;
+  const existing = [];
+  for (const src of srcPaths) {
+    const u = uploadFiles(src);
+    if (u.isDir) folders++;
+    for (const f of u.files) {
+      if (f.emptyDir) continue;
+      total++;
+      if (fs.existsSync(path.join(dir, f.rel))) existing.push(f.rel);
+    }
+  }
+  return { total, folders, existing: existing.slice(0, 200), existingCount: existing.length, names: srcPaths.map((p) => path.basename(p)) };
 });
-handle('project:uploadDialog', async (id, destDir, kind) => {
+// policy: 'rename' (conservar ambos: "(1)", "(2)"…) | 'overwrite' | 'skip'
+handle('project:upload', async (id, destDir, srcPaths, policy = 'rename') => {
+  const root = projectDir(id);
+  const dir = ws.inProject(root, destDir);
+  const jobs = [];
+  const tops = [];
+  for (const src of srcPaths) {
+    const u = uploadFiles(src);
+    let top = u.base;
+    if (policy === 'rename' && fs.existsSync(path.join(dir, top))) {
+      // una carpeta que ya existe se copia entera con otro nombre; un archivo, igual
+      top = copyName(dir, top, u.isDir);
+    }
+    tops.push(path.relative(root, path.join(dir, top)).split(path.sep).join('/'));
+    for (const f of u.files) jobs.push({ ...f, dst: path.join(dir, top + f.rel.slice(u.base.length)) });
+  }
+  const total = jobs.filter((j) => !j.emptyDir).length;
+  let done = 0, last = 0;
+  for (const j of jobs) {
+    if (j.emptyDir) { fs.mkdirSync(j.dst, { recursive: true }); continue; }
+    if (policy === 'skip' && fs.existsSync(j.dst)) { done++; continue; }
+    await fs.promises.mkdir(path.dirname(j.dst), { recursive: true });
+    await fs.promises.copyFile(j.abs, j.dst);
+    done++;
+    if (Date.now() - last > 70) { last = Date.now(); win?.webContents.send('upload:progress', { id, done, total, name: path.basename(j.abs) }); }
+  }
+  win?.webContents.send('upload:progress', { id, done: total, total, name: '' });
+  return tops;
+});
+handle('project:pickUpload', async (id, kind) => {
   const r = await dialog.showOpenDialog(win, {
     title: kind === 'folder' ? 'Subir carpeta' : 'Subir archivos',
     properties: kind === 'folder' ? ['openDirectory', 'multiSelections'] : ['openFile', 'multiSelections'],
   });
-  if (r.canceled) return [];
-  const dir = ws.inProject(projectDir(id), destDir);
-  return r.filePaths.map((src) => {
-    const dst = path.join(dir, path.basename(src));
-    ws.copyDir(src, dst);
-    return path.relative(projectDir(id), dst).split(path.sep).join('/');
-  });
+  return r.canceled ? [] : r.filePaths;
 });
 handle('project:reveal', (id, rel = '') => { const f = ws.inProject(projectDir(id), rel); rel ? shell.showItemInFolder(f) : shell.openPath(f); });
 handle('project:openExternal', (id, rel) => shell.openPath(ws.inProject(projectDir(id), rel)));
