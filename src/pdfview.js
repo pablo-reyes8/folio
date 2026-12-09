@@ -411,9 +411,8 @@ export async function createPresenter(url, { startPage = 1, onClose, setFullScre
 }
 
 /** Dibuja la primera página de un PDF como PNG (para la miniatura del organizador). */
-export async function renderThumbnail(url, width = 420) {
-  const res = await fetch(url, { cache: 'no-store' });
-  const data = new Uint8Array(await res.arrayBuffer());
+export async function renderThumbnail(source, width = 420) {
+  const data = source instanceof Uint8Array ? source : new Uint8Array(await (await fetch(source, { cache: 'no-store' })).arrayBuffer());
   const task = pdfjs.getDocument({ data, isEvalSupported: false, worker: worker() });
   const doc = await task.promise;
   try {
@@ -423,7 +422,7 @@ export async function renderThumbnail(url, width = 420) {
     const canvas = document.createElement('canvas');
     canvas.width = Math.floor(viewport.width);
     canvas.height = Math.floor(viewport.height);
-    const ctx = canvas.getContext('2d', { alpha: false });
+    const ctx = canvas.getContext('2d'); // con alfa: sin el borde de color del suavizado LCD
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, viewport }).promise;

@@ -1,0 +1,6 @@
+{
+  "name": "Resumen extendido",
+  "description": "Dos páginas para congresos y convocatorias: motivación, método, resultados preliminares y referencias.",
+  "tags": ["abstract", "congreso", "2 páginas"],
+  "main": "main.tex"
+}

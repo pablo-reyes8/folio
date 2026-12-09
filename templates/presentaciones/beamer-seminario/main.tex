@@ -1,0 +1,72 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{CambridgeUS}
+\usecolortheme{beaver}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath}
+\setbeamertemplate{navigation symbols}{}
+\AtBeginSection[]{
+  \begin{frame}{Contenido}
+    \tableofcontents[currentsection]
+  \end{frame}
+}
+
+\title[Título corto]{@@TITLE@@}
+\author{@@AUTHOR@@}
+\institute[Inst.]{@@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\section{Pregunta}
+\begin{frame}{La pregunta de investigación}
+  \begin{block}{Pregunta}
+    ¿Cuál es el efecto de $X$ sobre $Y$ cuando controlamos por $Z$?
+  \end{block}
+  \pause
+  \begin{itemize}
+    \item<2-> Por qué importa.
+    \item<3-> Qué se sabe hoy.
+  \end{itemize}
+\end{frame}
+
+\section{Modelo}
+\begin{frame}{Especificación}
+  \[
+    y_{it} = \alpha_i + \lambda_t + \beta D_{it} + \varepsilon_{it}
+  \]
+  \begin{itemize}
+    \item $\alpha_i$: efectos fijos de unidad.
+    \item $\lambda_t$: efectos fijos de tiempo.
+  \end{itemize}
+\end{frame}
+
+\section{Resultados}
+\begin{frame}{Estimaciones}
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+    Variable & Coeficiente & Error est. \\
+    \midrule
+    $D_{it}$ & 0.42 & 0.08 \\
+    Control  & 0.11 & 0.04 \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}[allowframebreaks]{Referencias}
+  \footnotesize
+  \begin{thebibliography}{9}
+    \bibitem{a} Autor, A. (2024). \emph{Título del artículo}. Revista, 12(3).
+    \bibitem{b} Autor, B. (2022). \emph{Otro título}. Editorial.
+  \end{thebibliography}
+\end{frame}
+
+\end{document}

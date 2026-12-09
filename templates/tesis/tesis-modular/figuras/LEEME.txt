@@ -1,0 +1,1 @@
+Coloca aquí las figuras de la tesis. Se incluyen con \includegraphics{nombre} sin escribir la carpeta.

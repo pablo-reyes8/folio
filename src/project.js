@@ -386,7 +386,7 @@ export function createProjectView(app, projectId) {
     outlinePane.classList.toggle('closed', !outline.open);
     outlinePane.style.height = outline.open ? outline.height + 'px' : '';
     clear(outlineHead).append(icon(outline.open ? 'chevronDown' : 'chevronRight', { size: 12, cls: 'twist' }), h('span', 'Esquema'),
-      outline.items.length ? h('span.outline-count', String(outline.items.length)) : null);
+      ...(outline.items.length ? [h('span.outline-count', String(outline.items.length))] : []));
   }
   outlineGrip.addEventListener('pointerdown', (e) => {
     if (!outline.open) return;

@@ -1,0 +1,6 @@
+{
+  "name": "Beamer — seminario académico",
+  "description": "Con cabecera de navegación, índice al inicio de cada sección, pausas y referencias. Pensado para charlas de investigación.",
+  "tags": ["beamer", "seminario", "secciones"],
+  "main": "main.tex"
+}

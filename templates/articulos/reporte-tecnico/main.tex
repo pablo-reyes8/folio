@@ -1,0 +1,55 @@
+\documentclass[11pt, a4paper]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=2.7cm]{geometry}
+\usepackage{fancyhdr}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, urlcolor=blue!50!black]{hyperref}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small @@TITLE@@}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  \vspace*{3cm}
+  {\Huge\bfseries @@TITLE@@\par}
+  \vspace{1.2cm}
+  {\Large Reporte técnico\par}
+  \vfill
+  {\large @@AUTHOR@@\par}
+  {\normalsize @@INSTITUTION@@\par}
+  \vspace{0.6cm}
+  {\normalsize @@DATE@@\par}
+\end{titlepage}
+
+\tableofcontents
+\clearpage
+
+\chapter{Introducción}
+Objetivo, alcance y estructura del documento.
+
+\chapter{Desarrollo}
+\section{Antecedentes}
+Contexto necesario para entender el reporte.
+\section{Análisis}
+Descripción del trabajo realizado, con figuras y tablas numeradas por capítulo.
+
+\chapter{Conclusiones y recomendaciones}
+Lo que se encontró y lo que se recomienda hacer.
+
+\appendix
+\chapter{Material adicional}
+Tablas largas, código o detalles técnicos.
+
+\end{document}

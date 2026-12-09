@@ -1,0 +1,65 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{Madrid}
+\usecolortheme{default}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\setbeamertemplate{navigation symbols}{}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@}
+\institute{@@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+\begin{frame}{Contenido}
+  \tableofcontents
+\end{frame}
+
+\section{Motivación}
+\begin{frame}{¿Por qué importa?}
+  \begin{itemize}
+    \item Primer punto, corto y directo.
+    \item Segundo punto con un dato concreto.
+    \item Tercer punto: la pregunta que responde esta charla.
+  \end{itemize}
+\end{frame}
+
+\section{Resultados}
+\begin{frame}{Resultado principal}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+      \begin{block}{Hallazgo}
+        Una frase con el resultado más importante.
+      \end{block}
+    \column{0.5\textwidth}
+      \begin{table}
+        \begin{tabular}{lr}
+          \toprule
+          Modelo & Efecto \\
+          \midrule
+          Base  & 0.42 \\
+          Final & 0.37 \\
+          \bottomrule
+        \end{tabular}
+      \end{table}
+  \end{columns}
+\end{frame}
+
+\begin{frame}{Conclusiones}
+  \begin{enumerate}
+    \item Lo que aprendimos.
+    \item Lo que sigue.
+  \end{enumerate}
+  \vfill
+  \centering\Large ¡Gracias!
+\end{frame}
+
+\end{document}

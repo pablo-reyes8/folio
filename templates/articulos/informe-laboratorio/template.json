@@ -1,0 +1,6 @@
+{
+  "name": "Informe de laboratorio",
+  "description": "Objetivo, materiales, procedimiento, datos con unidades (siunitx), análisis y conclusiones.",
+  "tags": ["laboratorio", "siunitx", "ciencias"],
+  "main": "main.tex"
+}

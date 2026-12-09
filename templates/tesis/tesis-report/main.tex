@@ -1,0 +1,86 @@
+\documentclass[12pt, a4paper, oneside]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=3cm]{geometry}
+\usepackage{setspace}
+\usepackage[authoryear, round]{natbib}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{teorema}{Teorema}[chapter]
+\onehalfspacing
+
+\begin{document}
+
+\begin{titlepage}
+  \centering
+  {\large @@INSTITUTION@@\par}
+  \vspace{3cm}
+  {\Huge\bfseries @@TITLE@@\par}
+  \vspace{1.5cm}
+  {\large Tesis presentada como requisito para optar al título de\par Magíster\par}
+  \vspace{2cm}
+  {\Large @@AUTHOR@@\par}
+  \vfill
+  {\large @@DATE@@\par}
+\end{titlepage}
+
+\chapter*{Agradecimientos}
+A quienes hicieron posible este trabajo.
+
+\begin{abstract}
+\addcontentsline{toc}{chapter}{Resumen}
+Resumen de la tesis en una página: problema, método, resultados y conclusiones.
+\end{abstract}
+
+\tableofcontents
+\listoffigures
+\listoftables
+
+\chapter{Introducción}
+\section{Planteamiento del problema}
+Describe el problema y su relevancia.
+\section{Objetivos}
+Objetivo general y objetivos específicos.
+\section{Estructura del documento}
+Resume los capítulos siguientes.
+
+\chapter{Marco teórico}
+Revisión de la literatura, como en \citet{ejemplo2024}.
+
+\chapter{Metodología}
+Datos, modelo y estrategia empírica.
+\begin{equation}
+  y_i = x_i'\beta + \varepsilon_i
+\end{equation}
+
+\chapter{Resultados}
+\begin{table}[htbp]
+  \centering
+  \caption{Estimación principal}
+  \begin{tabular}{lrr}
+    \toprule
+    Variable & Coeficiente & Error est. \\
+    \midrule
+    $x_1$ & 0.42 & 0.08 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\chapter{Conclusiones}
+Aportes, limitaciones y trabajo futuro.
+
+\bibliographystyle{plainnat}
+\bibliography{referencias}
+\addcontentsline{toc}{chapter}{Bibliografía}
+
+\appendix
+\chapter{Material complementario}
+
+\end{document}

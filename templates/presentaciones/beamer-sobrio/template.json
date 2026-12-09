@@ -1,0 +1,6 @@
+{
+  "name": "Beamer — sobrio",
+  "description": "Fondo blanco, tipografía limpia y un único color de acento. Para charlas donde el contenido manda.",
+  "tags": ["beamer", "minimalista", "16:9"],
+  "main": "main.tex"
+}

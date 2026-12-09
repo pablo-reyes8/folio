@@ -1,0 +1,6 @@
+{
+  "name": "Memo de resultados",
+  "description": "Memorando corto para compartir resultados: encabezado De/Para/Asunto, resumen y tablas. Sin portada.",
+  "tags": ["memo", "resultados", "interno"],
+  "main": "main.tex"
+}

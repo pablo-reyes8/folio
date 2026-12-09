@@ -1,0 +1,50 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[a4paper, left=2.2cm, right=5.5cm, top=2.4cm, bottom=2.4cm, marginparwidth=4.2cm]{geometry}
+\usepackage[colorlinks=true, linkcolor=black, urlcolor=blue!50!black]{hyperref}
+
+\theoremstyle{definition}
+\newtheorem{definicion}{Definición}[section]
+\newtheorem{ejemplo}[definicion]{Ejemplo}
+\theoremstyle{plain}
+\newtheorem{teorema}[definicion]{Teorema}
+\newtheorem{lema}[definicion]{Lema}
+\theoremstyle{remark}
+\newtheorem*{nota}{Nota}
+
+\newcommand{\lateral}[1]{\marginpar{\footnotesize\raggedright\color{black!65}#1}}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@}
+\date{@@DATE@@}
+
+\begin{document}
+\maketitle
+\tableofcontents
+
+\section{Primera clase}
+\begin{definicion}
+Un conjunto $A$ es \emph{acotado} si existe $M>0$ tal que $|a|\le M$ para todo $a\in A$.\lateral{Compara con la definición de sucesión acotada.}
+\end{definicion}
+
+\begin{teorema}[Bolzano--Weierstrass]
+Toda sucesión acotada en $\mathbb{R}$ tiene una subsucesión convergente.
+\end{teorema}
+\begin{proof}
+Se divide el intervalo en dos mitades y se elige la que contiene infinitos términos; se repite el proceso.
+\end{proof}
+
+\begin{ejemplo}
+La sucesión $a_n=(-1)^n$ no converge, pero la subsucesión $a_{2n}=1$ sí.
+\end{ejemplo}
+
+\section{Segunda clase}
+Anota aquí lo visto en clase. Las notas al margen ayudan a destacar ideas sueltas.\lateral{Pregunta para la siguiente sesión.}
+
+\end{document}

@@ -1,0 +1,6 @@
+{
+  "name": "Póster A0 horizontal (beamerposter)",
+  "description": "Póster apaisado A0 en tres columnas con bloques azules. Para congresos que piden formato horizontal.",
+  "tags": ["póster", "A0", "beamerposter", "horizontal"],
+  "main": "main.tex"
+}

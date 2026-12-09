@@ -1,0 +1,6 @@
+{
+  "name": "ACM — sigconf",
+  "description": "Congresos de la ACM con la clase acmart (versión sin derechos de autor, lista para el borrador).",
+  "tags": ["ACM", "acmart", "sigconf", "informática"],
+  "main": "main.tex"
+}

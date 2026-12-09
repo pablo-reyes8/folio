@@ -1,0 +1,6 @@
+{
+  "name": "Tesis modular (un archivo por capítulo)",
+  "description": "main.tex que une preliminares y capítulos en archivos separados, con carpeta de figuras y bibliografía. Cómoda para tesis largas.",
+  "tags": ["tesis", "capítulos", "include", "natbib"],
+  "main": "main.tex"
+}

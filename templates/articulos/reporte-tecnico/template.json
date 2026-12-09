@@ -1,0 +1,6 @@
+{
+  "name": "Reporte técnico",
+  "description": "Informe largo con portada, índice, capítulos y apéndice. Para entregas, consultorías y documentación.",
+  "tags": ["report", "portada", "índice"],
+  "main": "main.tex"
+}

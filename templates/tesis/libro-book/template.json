@@ -1,0 +1,6 @@
+{
+  "name": "Libro (formato A5)",
+  "description": "Clase book para impresión: partes, capítulos, encabezados corrientes y márgenes distintos en páginas pares e impares.",
+  "tags": ["libro", "book", "A5", "impresión"],
+  "main": "main.tex"
+}

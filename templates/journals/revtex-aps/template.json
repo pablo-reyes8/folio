@@ -1,0 +1,6 @@
+{
+  "name": "APS — Physical Review (RevTeX)",
+  "description": "Carta para las revistas de la American Physical Society con RevTeX 4.2, dos columnas y agradecimientos.",
+  "tags": ["APS", "Physical Review", "revtex", "física"],
+  "main": "main.tex"
+}

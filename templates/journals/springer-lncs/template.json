@@ -1,0 +1,6 @@
+{
+  "name": "Springer LNCS",
+  "description": "Lecture Notes in Computer Science: la clase llncs con título corriente, instituciones y palabras clave.",
+  "tags": ["Springer", "LNCS", "informática"],
+  "main": "main.tex"
+}

@@ -1,0 +1,59 @@
+\documentclass[11pt]{amsart}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{hyperref}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\begin{document}
+
+\title{@@TITLE@@}
+
+\author{@@AUTHOR@@}
+\address{@@INSTITUTION@@}
+\email{@@EMAIL@@}
+
+\date{@@DATE@@}
+\subjclass[2020]{Primary 00A00; Secondary 00A01}
+\keywords{keyword one, keyword two}
+
+\begin{abstract}
+We prove a statement of interest. The abstract of an AMS article is short and contains no citations or displayed formulas.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+Let $G$ be a finite group and let $\mathbb{F}$ be a field. The following definition fixes notation.
+
+\begin{definition}
+A map $f\colon X \to Y$ is \emph{continuous} if the preimage of every open set is open.
+\end{definition}
+
+\section{Main result}
+\begin{theorem}\label{thm:main}
+For every $n \geq 1$ we have
+\[
+  \sum_{k=1}^{n} k = \frac{n(n+1)}{2}.
+\]
+\end{theorem}
+
+\begin{proof}
+By induction on $n$. The case $n=1$ is trivial. If the formula holds for $n$, then adding $n+1$ to both sides gives the case $n+1$.
+\end{proof}
+
+\begin{remark}
+Theorem~\ref{thm:main} is classical.
+\end{remark}
+
+\begin{thebibliography}{9}
+\bibitem{halmos} P.~R. Halmos, \emph{Naive Set Theory}, Springer, 1974.
+\end{thebibliography}
+
+\end{document}

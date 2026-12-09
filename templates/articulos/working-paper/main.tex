@@ -1,0 +1,81 @@
+\documentclass[12pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathpazo}
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\usepackage{setspace}
+\usepackage[margin=1in]{geometry}
+\usepackage[authoryear, round]{natbib}
+\usepackage{microtype}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=black]{hyperref}
+
+\title{\textbf{@@TITLE@@}}
+\author{@@AUTHOR@@\thanks{@@INSTITUTION@@. E-mail: @@EMAIL@@. I thank seminar participants for helpful comments. All errors are my own.}}
+\date{@@DATE@@}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\begin{abstract}
+\noindent This paper studies a question of general interest. We use a novel dataset and a transparent identification strategy. The main finding is that the effect is large, robust and economically meaningful.
+
+\medskip
+\noindent\textbf{JEL codes:} C21, D12, E21.\\
+\textbf{Keywords:} keyword one, keyword two, keyword three.
+\end{abstract}
+\clearpage
+
+\onehalfspacing
+\section{Introduction}
+Start with the question and why it matters. State your contribution relative to \citet{angrist2009}, and preview the results.
+
+\section{Data}
+Describe the sources, the sample and summary statistics. Table~\ref{tab:summary} shows the format for tables with notes.
+
+\begin{table}[htbp]
+  \centering
+  \begin{threeparttable}
+    \caption{Summary statistics}
+    \label{tab:summary}
+    \begin{tabular}{lrrr}
+      \toprule
+      Variable & Mean & Std.\ dev. & N \\
+      \midrule
+      Outcome   & 0.52 & 0.31 & 10,240 \\
+      Treatment & 0.18 & 0.38 & 10,240 \\
+      \bottomrule
+    \end{tabular}
+    \begin{tablenotes}\footnotesize
+      \item \textit{Notes:} Standard deviations in parentheses. Source: authors' calculations.
+    \end{tablenotes}
+  \end{threeparttable}
+\end{table}
+
+\section{Empirical strategy}
+We estimate
+\begin{equation}
+  y_{it} = \alpha_i + \lambda_t + \beta D_{it} + \varepsilon_{it},
+  \label{eq:main}
+\end{equation}
+where $\alpha_i$ and $\lambda_t$ are unit and time fixed effects.
+
+\section{Results}
+Report the main estimate of $\beta$ in equation~\eqref{eq:main} and then robustness checks.
+
+\section{Conclusion}
+Summarize and discuss policy implications.
+
+\singlespacing
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\appendix
+\section{Additional results}
+Place appendix tables and figures here.
+
+\end{document}

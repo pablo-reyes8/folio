@@ -1,0 +1,70 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+% Estilo sobrio: blanco, negro y un solo color de acento
+\definecolor{acento}{RGB}{186, 61, 41}
+\usetheme{default}
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=black!85, bg=white}
+\setbeamercolor{structure}{fg=acento}
+\setbeamercolor{frametitle}{fg=black}
+\setbeamerfont{frametitle}{series=\bfseries, size=\Large}
+\setbeamerfont{title}{series=\bfseries, size=\huge}
+\setbeamertemplate{itemize item}{\color{acento}\rule[0.35ex]{0.9ex}{0.9ex}}
+\setbeamertemplate{itemize subitem}{\color{acento}--}
+\setbeamertemplate{footline}{%
+  \hfill\insertframenumber\hspace{1em}\vspace{0.8em}}
+\setbeamertemplate{frametitle}{%
+  \vspace{0.6em}\insertframetitle\par\vspace{-0.2em}%
+  {\color{acento}\rule{2.2em}{1.6pt}}}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@}
+\institute{@@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \vfill
+  {\usebeamerfont{title}\inserttitle\par}
+  \vspace{0.6em}{\color{acento}\rule{4em}{2pt}}\par\vspace{1.2em}
+  {\large\insertauthor}\par
+  {\small\color{black!60}\insertinstitute\par\insertdate}
+  \vfill
+\end{frame}
+
+\begin{frame}{Una idea por diapositiva}
+  \begin{itemize}
+    \item Frases cortas, mucho aire.
+    \item El acento de color guía la mirada.
+    \item Sin adornos que compitan con tu mensaje.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Un resultado}
+  \centering
+  {\Huge\bfseries\color{acento} 37\%}\\[0.5em]
+  {\large menos tiempo de espera}
+\end{frame}
+
+\begin{frame}{Una tabla}
+  \centering
+  \begin{tabular}{lrr}
+    \toprule
+    Escenario & Antes & Después \\
+    \midrule
+    A & 12.4 & 7.8 \\
+    B & 9.1 & 5.6 \\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,6 @@
+{
+  "name": "Examen",
+  "description": "Con la clase exam: preguntas con puntos, opciones, espacio para responder y tabla de calificación. Las soluciones se muestran u ocultan con \\printanswers.",
+  "tags": ["examen", "exam", "evaluación"],
+  "main": "main.tex"
+}

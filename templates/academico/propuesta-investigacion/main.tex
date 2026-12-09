@@ -1,0 +1,57 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[authoryear, round]{natbib}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!50!black]{hyperref}
+
+\title{\textbf{@@TITLE@@}\\[0.3em]\large Propuesta de investigación}
+\author{@@AUTHOR@@\\ \small @@INSTITUTION@@ \quad @@EMAIL@@}
+\date{@@DATE@@}
+
+\begin{document}
+\maketitle
+
+\section{Resumen}
+En un párrafo: el problema, la pregunta, el enfoque y la contribución esperada.
+
+\section{Planteamiento del problema y justificación}
+Qué se sabe, qué falta y por qué importa resolverlo \citep{ejemplo2024}.
+
+\section{Pregunta e hipótesis}
+\begin{itemize}
+  \item \textbf{Pregunta principal:} ¿...?
+  \item \textbf{Hipótesis:} ...
+\end{itemize}
+
+\section{Metodología}
+Datos, métodos y cómo se validarán los resultados.
+
+\section{Cronograma}
+\begin{table}[htbp]
+  \centering
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    Fase & Actividad & Duración \\
+    \midrule
+    1 & Revisión de la literatura & Meses 1--3 \\
+    2 & Recolección y limpieza de datos & Meses 3--6 \\
+    3 & Análisis y resultados & Meses 6--10 \\
+    4 & Redacción y entrega & Meses 10--12 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Resultados esperados}
+Productos concretos: artículo, base de datos, software.
+
+\bibliographystyle{plainnat}
+\bibliography{referencias}
+\end{document}

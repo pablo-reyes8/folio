@@ -1,0 +1,53 @@
+\documentclass[10.5pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage[margin=2cm]{geometry}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, urlcolor=blue!50!black]{hyperref}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\definecolor{acento}{RGB}{40, 70, 120}
+\titleformat{\section}{\large\bfseries\color{acento}}{}{0em}{}[{\color{acento}\titlerule}]
+\titlespacing*{\section}{0pt}{1.1em}{0.5em}
+\setlist{nosep, leftmargin=1.2em}
+
+% \item[fecha]{institución}{título} ...
+\newcommand{\entrada}[4]{%
+  \noindent\textbf{#2}\hfill #1\\
+  \textit{#3}\ifx&#4&\else\\ #4\fi\par\vspace{0.5em}}
+
+\begin{document}
+
+{\Huge\bfseries @@AUTHOR@@}\\[0.3em]
+@@INSTITUTION@@ \quad|\quad \href{mailto:@@EMAIL@@}{@@EMAIL@@}
+
+\section{Formación}
+\entrada{2022 -- 2024}{Maestría en Economía}{Universidad Ejemplo}{Tesis: ``Título de la tesis''. Director: Prof.\ Nombre Apellido.}
+\entrada{2017 -- 2021}{Pregrado en Matemáticas}{Universidad Ejemplo}{Promedio 4.6/5.0. Mención de honor.}
+
+\section{Experiencia}
+\entrada{2023 -- presente}{Asistente de investigación}{Centro de Estudios Ejemplo}{}
+\begin{itemize}
+  \item Construí y mantuve bases de datos de más de 1 millón de observaciones.
+  \item Coautoría de un artículo en preparación.
+\end{itemize}
+
+\section{Publicaciones}
+\begin{itemize}
+  \item Apellido, N. y Colaborador, A. (2024). Título del artículo. \textit{Revista de Ejemplos}, 12(3), 101--125.
+\end{itemize}
+
+\section{Presentaciones}
+\begin{itemize}
+  \item Congreso Ejemplo 2024, Ciudad. ``Título de la charla''.
+\end{itemize}
+
+\section{Habilidades}
+\textbf{Programación:} Python, R, Stata, SQL. \quad \textbf{Idiomas:} español (nativo), inglés (C1).
+
+\end{document}

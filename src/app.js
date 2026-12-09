@@ -96,6 +96,13 @@ const app = {
     } catch (e) { stop(); errorToast(e); }
   },
 
+  /** PDF (bytes en base64) -> PNG de la primera página. Lo usa el script que genera las miniaturas de plantillas. */
+  async pdfToPng(b64, width = 420) {
+    const { renderThumbnail } = await loadPdfModule();
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    return renderThumbnail(bytes, width);
+  },
+
   /** Miniatura desde un PDF ya compilado. */
   async renderThumb(id, pdfUrl) {
     const { renderThumbnail } = await loadPdfModule();

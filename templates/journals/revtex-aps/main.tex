@@ -1,0 +1,43 @@
+\documentclass[aps, prl, twocolumn, superscriptaddress, floatfix]{revtex4-2}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{bm}
+
+\begin{document}
+
+\title{@@TITLE@@}
+
+\author{@@AUTHOR@@}
+\email{@@EMAIL@@}
+\affiliation{@@INSTITUTION@@}
+
+\date{@@DATE@@}
+
+\begin{abstract}
+We study a problem in physics and report a result of broad interest. The abstract of a Physical Review Letter is limited to about 150 words.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+Letters from the American Physical Society use the \textsc{RevTeX} class. Equations such as the Schr\"odinger equation
+\begin{equation}
+  i\hbar \frac{\partial}{\partial t}\Psi(\bm{r}, t) = \hat{H}\Psi(\bm{r}, t)
+  \label{eq:schrodinger}
+\end{equation}
+are referenced as Eq.~(\ref{eq:schrodinger}). Citations look like this~\cite{einstein1935}.
+
+\section{Results}
+Present the main result. Figures use \texttt{figure} and span one column; use \texttt{figure*} for two.
+
+\section{Conclusion}
+Summarize the findings.
+
+\begin{acknowledgments}
+We thank our colleagues for useful discussions.
+\end{acknowledgments}
+
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,46 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usetheme{metropolis}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\title{@@TITLE@@}
+\subtitle{Un subtítulo opcional}
+\author{@@AUTHOR@@}
+\institute{@@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}{Contenido}
+  \tableofcontents
+\end{frame}
+
+\section{Introducción}
+\begin{frame}{Contexto}
+  \begin{itemize}
+    \item Metropolis es un tema moderno y minimalista.
+    \item Incluye barra de progreso y portadas de sección.
+    \item Funciona mejor con XeLaTeX o LuaLaTeX (tipografía Fira Sans).
+  \end{itemize}
+\end{frame}
+
+\section{Resultados}
+\begin{frame}{Bloques de color}
+  \begin{alertblock}{Atención}
+    Un mensaje que no se debe pasar por alto.
+  \end{alertblock}
+  \begin{exampleblock}{Ejemplo}
+    Un caso concreto que ilustra la idea.
+  \end{exampleblock}
+\end{frame}
+
+\begin{frame}[standout]
+  ¿Preguntas?
+\end{frame}
+
+\end{document}

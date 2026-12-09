@@ -1,0 +1,6 @@
+{
+  "name": "Tesis en un solo archivo",
+  "description": "Portada, agradecimientos, resumen, índices, capítulos, bibliografía y anexos. Todo en main.tex para empezar rápido.",
+  "tags": ["tesis", "report", "natbib", "español"],
+  "main": "main.tex"
+}

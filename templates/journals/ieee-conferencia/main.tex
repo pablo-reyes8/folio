@@ -1,0 +1,60 @@
+\documentclass[conference]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+
+\begin{document}
+
+\title{@@TITLE@@}
+
+\author{\IEEEauthorblockN{@@AUTHOR@@}
+\IEEEauthorblockA{@@INSTITUTION@@\\
+Email: @@EMAIL@@}}
+
+\maketitle
+
+\begin{abstract}
+This document is a model and instructions for the IEEE conference format. Summarize the problem, the approach and the main result in about 150 words.
+\end{abstract}
+
+\begin{IEEEkeywords}
+keyword one, keyword two, keyword three
+\end{IEEEkeywords}
+
+\section{Introduction}
+Introduce the problem and your contribution. Cite related work with \verb|\cite|, for example~\cite{ref1}.
+
+\section{Method}
+Equations are numbered automatically:
+\begin{equation}
+  \hat{y} = \sigma(Wx + b).
+  \label{eq:model}
+\end{equation}
+
+\section{Results}
+Table~\ref{tab:results} shows the main comparison.
+
+\begin{table}[htbp]
+  \caption{Comparison of methods}
+  \label{tab:results}
+  \centering
+  \begin{tabular}{lcc}
+    \toprule
+    Method & Accuracy & F1 \\
+    \midrule
+    Baseline & 0.81 & 0.78 \\
+    Proposed & 0.87 & 0.85 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+Summarize the findings and future work.
+
+\begin{thebibliography}{1}
+\bibitem{ref1} A. Author, ``Title of the paper,'' \textit{Proc. Conference}, 2024, pp. 1--8.
+\end{thebibliography}
+
+\end{document}

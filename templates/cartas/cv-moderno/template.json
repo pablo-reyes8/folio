@@ -1,0 +1,6 @@
+{
+  "name": "Currículum moderno (barra lateral)",
+  "description": "CV con barra lateral oscura para datos, habilidades e idiomas, y columna principal de experiencia.",
+  "tags": ["CV", "currículum", "moderno", "tikz"],
+  "main": "main.tex"
+}

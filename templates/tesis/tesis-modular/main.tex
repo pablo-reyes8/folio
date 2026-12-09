@@ -1,0 +1,37 @@
+\documentclass[12pt, a4paper, oneside]{report}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=3cm]{geometry}
+\usepackage{setspace}
+\usepackage[authoryear, round]{natbib}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!50!black]{hyperref}
+\graphicspath{{figuras/}}
+\onehalfspacing
+
+\begin{document}
+
+\input{preliminares/portada}
+\input{preliminares/resumen}
+
+\tableofcontents
+\clearpage
+
+% Cada capítulo vive en su propio archivo dentro de capitulos/
+\include{capitulos/01-introduccion}
+\include{capitulos/02-marco-teorico}
+\include{capitulos/03-metodologia}
+\include{capitulos/04-resultados}
+\include{capitulos/05-conclusiones}
+
+\bibliographystyle{plainnat}
+\bibliography{referencias}
+\addcontentsline{toc}{chapter}{Bibliografía}
+
+\end{document}

@@ -1,0 +1,50 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb, amsthm}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[margin=2.4cm, headheight=14pt]{geometry}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{@@AUTHOR@@}
+\chead{\textbf{@@TITLE@@}}
+\rhead{@@DATE@@}
+\cfoot{\thepage}
+
+\newcounter{problema}
+\newenvironment{problema}[1][]{%
+  \refstepcounter{problema}%
+  \par\medskip\noindent\textbf{Problema \theproblema.}\ \textit{#1}\par\nobreak\smallskip}{\par\medskip}
+\newenvironment{solucion}{\par\noindent\textit{Solución.}\ }{\hfill$\blacksquare$\par}
+
+\begin{document}
+
+\begin{problema}[Un límite]
+Calcula $\displaystyle\lim_{n\to\infty}\left(1+\frac{1}{n}\right)^{n}$.
+\end{problema}
+\begin{solucion}
+Por definición, el límite es el número $e$. También puede verse tomando logaritmos:
+\[
+  \ln L = \lim_{n\to\infty} n\ln\!\left(1+\tfrac1n\right) = 1 .
+\]
+\end{solucion}
+
+\begin{problema}[Varias partes]
+Sea $f(x)=x^{2}-4x+3$.
+\begin{enumerate}[label=(\alph*)]
+  \item Encuentra las raíces de $f$.
+  \item Calcula el mínimo de $f$ y dónde se alcanza.
+\end{enumerate}
+\end{problema}
+\begin{solucion}
+\begin{enumerate}[label=(\alph*)]
+  \item $f(x)=(x-1)(x-3)$, luego las raíces son $x=1$ y $x=3$.
+  \item $f'(x)=2x-4=0$ en $x=2$, y $f(2)=-1$.
+\end{enumerate}
+\end{solucion}
+
+\end{document}

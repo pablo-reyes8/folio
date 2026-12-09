@@ -1,0 +1,6 @@
+{
+  "name": "Propuesta de investigación",
+  "description": "Problema, pregunta e hipótesis, metodología, cronograma en tabla y resultados esperados.",
+  "tags": ["propuesta", "proyecto", "cronograma"],
+  "main": "main.tex"
+}

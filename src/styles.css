@@ -575,7 +575,7 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .count.bad { background: var(--danger); color: #fff; }
 .pdf-scroll { flex: 1; overflow: auto; min-height: 0; position: relative; scrollbar-gutter: stable; }
 .pdf-pages { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 14px; min-width: min-content; }
-.pdf-page { --scale-round-x: 1px; --scale-round-y: 1px; position: relative; background: #fff; flex: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
+.pdf-page { isolation: isolate; --scale-round-x: 1px; --scale-round-y: 1px; position: relative; background: #fff; flex: none; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08); }
 .pdf-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .pdf-message { padding: 60px 20px; color: var(--ash); text-align: center; }
 .pdf-empty { flex: 1; display: grid; place-items: center; }
@@ -587,12 +587,12 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 /* capa de texto de pdf.js (selección) */
 /* Capa de texto de pdf.js: el tamaño y el giro de cada fragmento llegan como variables CSS.
    Sin estas reglas el texto seleccionable no coincide con el que se ve. */
-.textLayer { position: absolute; inset: 0; overflow: clip; line-height: 1; letter-spacing: normal; word-spacing: normal; text-align: initial; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1; user-select: text; caret-color: CanvasText;
+.textLayer { mix-blend-mode: multiply; position: absolute; inset: 0; overflow: clip; line-height: 1; letter-spacing: normal; word-spacing: normal; text-align: initial; text-size-adjust: none; forced-color-adjust: none; transform-origin: 0 0; z-index: 1; user-select: text; caret-color: CanvasText;
   --min-font-size: 1; --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size)); --min-font-size-inv: calc(1 / var(--min-font-size)); }
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; user-select: text; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; --font-height: 0; font-size: calc(var(--text-scale-factor) * var(--font-height)); --scale-x: 1; --rotate: 0deg; transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv)); }
 .textLayer .markedContent { display: contents; }
-.textLayer ::selection { background: rgba(255, 208, 0, 0.62); color: transparent; }
+.textLayer ::selection { background: #ffd500; color: transparent; }
 .textLayer br::selection { background: transparent; }
 .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; }
 .textLayer.selecting .endOfContent { top: 0; }
@@ -813,3 +813,51 @@ body.row-resizing, body.row-resizing * { cursor: row-resize !important; user-sel
 .dup-list { margin: 8px 0 4px; padding: 8px 12px; list-style: none; max-height: 150px; overflow: auto; background: var(--canvas); border-radius: var(--r); font: 12px/1.7 var(--mono); color: var(--graphite); }
 .dup-list li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dup-list .more { color: var(--mute); font-family: var(--sans); }
+
+/* ---- tacto homogéneo: todo lo que se puede pulsar reacciona igual al pasar el mouse y al hacer clic */
+.btn, .tool, .icon-btn, .seg, .ftab, .tab, .crumb, .nav, .tree-row, .tag-side, .side-add, .theme-btn, .choice, .pick-row, .menu-item, .sym-tab, .sym-cell, .frow, .row:not(.row-head), .toast-action, .tpl-cat {
+  transition: background-color 110ms ease, color 110ms ease, box-shadow 140ms ease, transform 110ms var(--ease-out), filter 110ms ease;
+}
+.btn-primary:hover { background: color-mix(in srgb, var(--ink) 84%, var(--paper)); box-shadow: var(--shadow-lift); transform: translateY(-1px); }
+.btn-primary:active { transform: translateY(0) scale(0.97); box-shadow: none; filter: brightness(0.92); }
+.btn-danger:hover { filter: brightness(1.1); transform: translateY(-1px); }
+.btn:hover:not(.btn-primary):not(.btn-danger) { box-shadow: inset 0 0 0 1px var(--tone-2); }
+.btn:active, .tool:active, .seg:active, .ftab:active, .tab:active, .choice:active, .menu-item:active, .nav:active, .tree-row:active, .tag-side:active, .crumb:active, .side-add:active, .theme-btn:active, .toast-action:active { transform: scale(0.97); }
+.tool:active, .icon-btn:active, .nav:active, .tree-row:active, .menu-item:active, .frow:active, .row:not(.row-head):active { background: var(--tone-2); }
+.nav:active, .tree-row:active, .tag-side:active { background: var(--panel-on); }
+.seg:hover:not(.on) { background: var(--tone-1); }
+.tab:active { background: var(--tone-2); }
+.frow:active, .row:not(.row-head):active { transform: none; }
+.choice:hover:not(.on) { box-shadow: inset 0 0 0 1px var(--tone-2); }
+.card { cursor: pointer; transition: transform 160ms var(--ease-out); }
+.card:hover { transform: translateY(-3px); }
+.card:active { transform: translateY(-1px) scale(0.985); }
+.card:hover .page { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.16), 0 0 0 1px rgba(0, 0, 0, 0.12); }
+:root[data-theme='dark'] .card:hover .page { box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.14); }
+.ftile { cursor: pointer; transition: transform 160ms var(--ease-out); }
+.ftile:hover { transform: translateY(-2px); }
+.ftile:active { transform: scale(0.985); }
+.row:not(.row-head) { cursor: pointer; }
+.row:not(.row-head):hover { background: var(--tone-1); }
+.menu-item { cursor: pointer; }
+.sym-cell:hover { box-shadow: inset 0 0 0 1px var(--tone-2); }
+button:not(:disabled), [role='button'], .btn { cursor: pointer; }
+button:disabled { cursor: default; }
+@media (prefers-reduced-motion: reduce) { .card:hover, .ftile:hover, .btn-primary:hover { transform: none; } }
+
+/* ---- plantillas */
+.nav-gap { height: 8px; }
+.head-desc.plain { cursor: default; user-select: none; }
+.tpl-body { padding-bottom: 40px; }
+.tpl-gallery { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); }
+.tpl-modal .modal-body { padding-top: 4px; }
+.tpl-dialog { display: grid; grid-template-columns: 230px 1fr; gap: 26px; align-items: start; }
+.tpl-preview { padding: 6px; }
+.tpl-preview .page { box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.tpl-form { min-width: 0; }
+.tpl-desc { margin: 0 0 10px; color: var(--graphite); line-height: 1.5; }
+.tpl-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+.tpl-form .input, .tpl-form .select { width: 100%; }
+
+.tpl-tags .tag { padding: 0 8px; }
+.tpl-tags .tag { background: var(--tone-1); }

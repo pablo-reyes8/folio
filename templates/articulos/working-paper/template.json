@@ -1,0 +1,6 @@
+{
+  "name": "Working paper de economía",
+  "description": "Estilo de documento de trabajo: tipografía Palatino, interlineado amplio, códigos JEL, notas de tabla y apéndice.",
+  "tags": ["economía", "working paper", "natbib"],
+  "main": "main.tex"
+}

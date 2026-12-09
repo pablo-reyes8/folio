@@ -1,0 +1,6 @@
+{
+  "name": "Currículum académico",
+  "description": "CV de una página con formación, experiencia, publicaciones y habilidades. Un solo color de acento.",
+  "tags": ["CV", "currículum", "académico"],
+  "main": "main.tex"
+}

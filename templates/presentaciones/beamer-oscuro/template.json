@@ -1,0 +1,6 @@
+{
+  "name": "Beamer — fondo oscuro",
+  "description": "Diapositivas oscuras con acento ámbar, para salas con poca luz o presentaciones de producto.",
+  "tags": ["beamer", "oscuro", "16:9"],
+  "main": "main.tex"
+}

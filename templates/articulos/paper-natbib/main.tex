@@ -1,0 +1,48 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage[authoryear, round]{natbib}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=blue!50!black, urlcolor=blue!50!black]{hyperref}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@\thanks{@@INSTITUTION@@. Correo: @@EMAIL@@.}}
+\date{@@DATE@@}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Resumen del trabajo en no más de 150 palabras. \textbf{Palabras clave:} palabra uno, palabra dos, palabra tres.
+\end{abstract}
+
+\section{Introducción}
+Como muestran \citet{ejemplo2024}, las citas en el texto usan \verb|\citet|; entre paréntesis se usa \verb|\citep| \citep{otro2022, ejemplo2024}. La bibliografía se genera desde \texttt{referencias.bib}.
+
+\section{Revisión de la literatura}
+Organiza la literatura por temas, no por autores.
+
+\section{Datos y método}
+Fuentes, variables y estrategia de estimación.
+
+\section{Resultados}
+\begin{figure}[htbp]
+  \centering
+  \fbox{\parbox{0.6\linewidth}{\centering\vspace{2cm}Coloca tu figura en \texttt{figures/}\vspace{2cm}}}
+  \caption{Descripción de la figura.}
+  \label{fig:ejemplo}
+\end{figure}
+
+\section{Conclusiones}
+Aportes, limitaciones y trabajo futuro.
+
+\bibliographystyle{plainnat}
+\bibliography{referencias}
+\end{document}

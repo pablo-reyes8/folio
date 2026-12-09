@@ -1,0 +1,6 @@
+{
+  "name": "Beamer — Madrid",
+  "description": "El tema clásico y legible, en formato 16:9, con índice, bloques y columnas. Una apuesta segura para seminarios.",
+  "tags": ["beamer", "16:9", "clásico"],
+  "main": "main.tex"
+}

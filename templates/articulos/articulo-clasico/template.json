@@ -1,0 +1,6 @@
+{
+  "name": "Artículo clásico",
+  "description": "Documento article sobrio con resumen, secciones, ecuaciones y una tabla. El punto de partida para casi todo.",
+  "tags": ["article", "español"],
+  "main": "main.tex"
+}

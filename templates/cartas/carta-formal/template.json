@@ -1,0 +1,6 @@
+{
+  "name": "Carta formal",
+  "description": "Remitente, destinatario, saludo, cuerpo y firma con la clase letter. Una página.",
+  "tags": ["carta", "formal", "letter"],
+  "main": "main.tex"
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Apuntes de clase",
+  "description": "Definiciones, teoremas y ejemplos numerados, con notas al margen y tabla de contenido. Para tomar y ordenar apuntes.",
+  "tags": ["apuntes", "teoremas", "margen"],
+  "main": "main.tex"
+}

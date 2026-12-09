@@ -1,0 +1,55 @@
+\documentclass[aspectratio=169, 11pt]{beamer}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tikz}
+
+% Fondo oscuro, texto claro, acento cálido
+\definecolor{fondo}{RGB}{24, 26, 31}
+\definecolor{texto}{RGB}{236, 236, 232}
+\definecolor{acento}{RGB}{240, 178, 80}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=texto, bg=fondo}
+\setbeamercolor{structure}{fg=acento}
+\setbeamercolor{frametitle}{fg=texto}
+\setbeamerfont{frametitle}{series=\bfseries, size=\Large}
+\setbeamertemplate{itemize item}{\color{acento}$\blacktriangleright$}
+\setbeamertemplate{frametitle}{%
+  \vspace{0.7em}\insertframetitle\par\vspace{-0.3em}{\color{acento}\rule{2em}{1.6pt}}}
+\setbeamertemplate{footline}{\hfill{\color{texto!50}\insertframenumber}\hspace{1em}\vspace{0.8em}}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@}
+\institute{@@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \vfill
+  {\Huge\bfseries\inserttitle\par}
+  \vspace{0.6em}{\color{acento}\rule{4em}{2pt}}\par\vspace{1em}
+  {\large\insertauthor}\par
+  {\small\color{texto!60}\insertinstitute\par\insertdate}
+  \vfill
+\end{frame}
+
+\begin{frame}{Fondo oscuro para salas con poca luz}
+  \begin{itemize}
+    \item Texto claro sobre fondo casi negro.
+    \item Un acento ámbar para lo importante.
+    \item Ideal para proyectores con buen contraste.
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Una cifra}
+  \centering
+  {\fontsize{60}{64}\selectfont\bfseries\color{acento}3.2×}\\[0.4em]
+  {\large más rápido que la línea base}
+\end{frame}
+
+\end{document}

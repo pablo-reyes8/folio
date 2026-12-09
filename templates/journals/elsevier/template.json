@@ -1,0 +1,6 @@
+{
+  "name": "Elsevier (elsarticle)",
+  "description": "Preprint para revistas de Elsevier con portada de metadatos, autor de correspondencia y bibliografía numerada.",
+  "tags": ["Elsevier", "elsarticle", "preprint"],
+  "main": "main.tex"
+}

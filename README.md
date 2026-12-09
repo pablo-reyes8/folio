@@ -51,6 +51,31 @@ Your projects stay plain folders on disk. Folio has no database and no proprieta
 </tr>
 </table>
 
+### Start from a template
+
+![The template gallery](docs/screenshots/templates.png)
+
+A gallery of **35 ready-to-compile templates**, grouped the way you look for them, with a real preview of the first page of each:
+
+| Category | Templates |
+| --- | --- |
+| **Articles and reports** | Classic article, paper with bibliography (natbib), economics working paper, two-column article, extended abstract, results memo, technical report, lab report |
+| **Journals and conferences** | IEEE conference and transactions, Elsevier, APS Physical Review (RevTeX), AMS article, Springer LNCS, ACM sigconf |
+| **Presentations** | Beamer Madrid, understated, Metropolis, academic seminar, dark background |
+| **Posters** | A0 portrait (tikzposter), A0 landscape (beamerposter), simple A1 |
+| **Theses and books** | Single-file thesis, modular thesis (one file per chapter), A5 book |
+| **Classes and study** | Problem set, class notes, exam, research proposal, formula cheat sheet |
+| **Letters and CV** | Formal letter, cover letter, academic CV, modern CV |
+
+![Creating a project from a template](docs/screenshots/template-dialog.png)
+
+- **Personalize before creating.** Pick the template, then fill in only what it uses (title, authors, institution, e-mail, date) and choose the folder where the project will live.
+- **Your own templates.** Right-click a project, *Save as template*, and it shows up under *My templates*. You can also **import any `.zip`** as a template.
+- **Everything is tested.** `npm run templates` compiles all of them with your TeX distribution and regenerates the previews, so a template that stops compiling is caught immediately.
+- Templates are plain folders in [`templates/`](templates). To add one, create `templates/<category>/<name>/` with a `template.json` and your `.tex` files. Use `@@TITLE@@`, `@@AUTHOR@@`, `@@INSTITUTION@@`, `@@EMAIL@@` and `@@DATE@@` wherever the user's answers should go.
+
+> Overleaf's template gallery requires an account to download and offers no public API, so Folio ships its own catalog instead of scraping it.
+
 ### Write
 
 ![The editor with the outline panel and the compiled PDF](docs/screenshots/editor.png)
@@ -59,6 +84,8 @@ Your projects stay plain folders on disk. Folio has no database and no proprieta
 - **Outline panel** under the file tree: parts, chapters, sections, subsections and beamer frames. Click a heading to jump to it, and the heading at the cursor is highlighted.
 - **Completion that knows your project**: your `\label`s in `\ref{`, your `.bib` keys in `\cite{`, your images in `\includegraphics{`.
 - **Ctrl + click to go to the definition**: from `\ref` to its `\label`, from `\cite` to the `.bib` entry, from `\input` to the file.
+- **Symbols and equations panel** (the Ω button): Greek letters, operators, relations, arrows and equation templates, each shown as the symbol with its command, inserted with one click. Outside math mode it wraps the symbol in `$…$` for you.
+- **Smarter uploads**: files and folders are checked first, and if names collide you choose between replacing and keeping both as `name (1)`, `name (2)`. Folders upload with a progress panel and the new files are highlighted in the tree.
 - **Two-way SyncTeX**: double-click the PDF to jump to the line, or show the cursor position in the PDF.
 - **Several documents per project.** If the open file is a full document (`\documentclass` … `\begin{document}`), Folio compiles that file, so different versions can sit side by side. Chapters compile the document you were last viewing, and `% !TEX root = main.tex` always wins.
 - Autosave, tabs, quick file search (`Ctrl P`), file and folder upload, and built-in viewers for images and PDFs.

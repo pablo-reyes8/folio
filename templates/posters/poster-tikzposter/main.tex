@@ -1,0 +1,63 @@
+\documentclass[30pt, a0paper, portrait]{tikzposter}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@}
+\institute{@@INSTITUTION@@ \quad \texttt{@@EMAIL@@}}
+
+\usetheme{Default}
+\usecolorstyle[colorPalette=BlueGrayOrange]{Default}
+
+\begin{document}
+\maketitle
+
+\begin{columns}
+  \column{0.5}
+  \block{Introducción}{
+    Presenta el problema en tres o cuatro frases. Un póster se lee de pie y a dos metros: texto breve, cifras grandes, figuras claras.
+    \begin{itemize}
+      \item Contexto del problema.
+      \item Pregunta de investigación.
+      \item Contribución principal.
+    \end{itemize}
+  }
+  \block{Método}{
+    Describe los datos y el enfoque en pocas líneas.
+    \begin{equation*}
+      y_{it} = \alpha_i + \lambda_t + \beta D_{it} + \varepsilon_{it}
+    \end{equation*}
+  }
+  \note[targetoffsetx=8cm, targetoffsety=-3cm, width=18cm, innersep=0.5cm]{
+    Una nota destacada \\ para quien se acerque.
+  }
+
+  \column{0.5}
+  \block{Resultados}{
+    \begin{center}
+      \begin{tabular}{lrr}
+        \toprule
+        Modelo & Efecto & Error est. \\
+        \midrule
+        Base   & 0.42 & 0.08 \\
+        Final  & 0.37 & 0.09 \\
+        \bottomrule
+      \end{tabular}
+    \end{center}
+    \vspace{1cm}
+    \fbox{\parbox{0.9\linewidth}{\centering\vspace{3cm}Coloca aquí una figura\vspace{3cm}}}
+  }
+  \block{Conclusiones}{
+    \begin{enumerate}
+      \item Primera conclusión.
+      \item Segunda conclusión.
+      \item Trabajo futuro.
+    \end{enumerate}
+  }
+\end{columns}
+
+\end{document}

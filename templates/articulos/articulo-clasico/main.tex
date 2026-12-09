@@ -1,0 +1,53 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!50!black]{hyperref}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@\\ \small @@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Resume en pocas líneas el problema, el método y el resultado principal. Un buen resumen se entiende sin leer el resto del documento.
+\end{abstract}
+
+\section{Introducción}
+Presenta el contexto y la pregunta que guía el trabajo. Las referencias cruzadas se escriben con \verb|\ref| y \verb|\eqref|; por ejemplo, la ecuación~\eqref{eq:ejemplo} resume la idea central.
+
+\begin{equation}
+  \label{eq:ejemplo}
+  \hat{\beta} = \left(X^{\top}X\right)^{-1} X^{\top} y
+\end{equation}
+
+\section{Método}
+Describe los datos y el procedimiento. La Tabla~\ref{tab:resultados} muestra el formato recomendado para presentar resultados.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Resultados de ejemplo.}
+  \label{tab:resultados}
+  \begin{tabular}{lrr}
+    \toprule
+    Modelo & Coeficiente & Error estándar \\
+    \midrule
+    Base      & 0.42 & 0.08 \\
+    Ampliado  & 0.37 & 0.09 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusiones}
+Resume lo aprendido y señala los siguientes pasos.
+
+\end{document}

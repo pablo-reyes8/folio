@@ -1,0 +1,6 @@
+{
+  "name": "Tarea o taller de problemas",
+  "description": "Entornos problema y solución numerados, encabezado con tu nombre y fecha, y subpreguntas (a), (b)…",
+  "tags": ["tarea", "problemas", "clase"],
+  "main": "main.tex"
+}

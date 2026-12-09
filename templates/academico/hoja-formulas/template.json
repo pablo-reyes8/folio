@@ -1,0 +1,6 @@
+{
+  "name": "Hoja de fórmulas (cheatsheet)",
+  "description": "Una página horizontal en cuatro columnas con letra pequeña: la hoja de ayuda para el examen.",
+  "tags": ["cheatsheet", "fórmulas", "4 columnas"],
+  "main": "main.tex"
+}

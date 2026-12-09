@@ -1,0 +1,6 @@
+{
+  "name": "Artículo a dos columnas",
+  "description": "Formato compacto de revista: resumen a todo el ancho y texto en dos columnas.",
+  "tags": ["dos columnas", "compacto"],
+  "main": "main.tex"
+}

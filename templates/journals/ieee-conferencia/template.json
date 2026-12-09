@@ -1,0 +1,6 @@
+{
+  "name": "IEEE — congreso",
+  "description": "Formato de conferencia IEEE (IEEEtran, dos columnas) con resumen, palabras clave, ecuaciones y bibliografía.",
+  "tags": ["IEEE", "conferencia", "dos columnas"],
+  "main": "main.tex"
+}

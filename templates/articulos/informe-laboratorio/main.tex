@@ -1,0 +1,57 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, urlcolor=blue!50!black]{hyperref}
+\sisetup{locale=FR, separate-uncertainty=true}
+
+\title{@@TITLE@@}
+\author{@@AUTHOR@@\\ \small @@INSTITUTION@@}
+\date{@@DATE@@}
+
+\begin{document}
+\maketitle
+
+\section{Objetivo}
+Qué se quiere medir o comprobar con la práctica.
+
+\section{Fundamento teórico}
+La relación que se verifica es
+\begin{equation}
+  v = \frac{d}{t}.
+\end{equation}
+
+\section{Materiales y procedimiento}
+\begin{enumerate}
+  \item Montar el equipo según el esquema.
+  \item Registrar cinco mediciones por condición.
+  \item Repetir con la segunda configuración.
+\end{enumerate}
+
+\section{Datos}
+\begin{table}[htbp]
+  \centering
+  \caption{Mediciones de distancia y tiempo.}
+  \begin{tabular}{S[table-format=2.1] S[table-format=1.2] S[table-format=1.2]}
+    \toprule
+    {$d$ (\si{\metre})} & {$t$ (\si{\second})} & {$v$ (\si{\metre\per\second})} \\
+    \midrule
+    10.0 & 2.05 & 4.88 \\
+    20.0 & 4.02 & 4.98 \\
+    30.0 & 6.11 & 4.91 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+Velocidad media: $v = \SI{4.92 \pm 0.05}{\metre\per\second}$.
+
+\section{Análisis y conclusiones}
+Compara con el valor esperado, discute las fuentes de error y concluye.
+
+\end{document}

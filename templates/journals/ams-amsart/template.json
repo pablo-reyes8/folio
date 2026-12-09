@@ -1,0 +1,6 @@
+{
+  "name": "AMS — artículo de matemáticas",
+  "description": "amsart con teoremas, definiciones, demostraciones, clasificación MSC y datos del autor.",
+  "tags": ["AMS", "amsart", "matemáticas", "teoremas"],
+  "main": "main.tex"
+}

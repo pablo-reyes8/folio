@@ -1,0 +1,62 @@
+\documentclass[7pt, landscape]{extarticle}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage[landscape, margin=0.8cm]{geometry}
+\usepackage{multicol}
+\usepackage{xcolor}
+\usepackage{enumitem}
+
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\columnsep}{0.5cm}
+\setlength{\columnseprule}{0.3pt}
+\setlist{nosep, leftmargin=*}
+\newcommand{\tema}[1]{\vspace{0.4em}{\bfseries\color{red!60!black}#1}\par\vspace{0.1em}\hrule\vspace{0.3em}}
+
+\begin{document}
+\begin{center}\textbf{\large @@TITLE@@} --- @@AUTHOR@@\end{center}
+\begin{multicols}{4}
+
+\tema{Derivadas}
+$(x^n)' = nx^{n-1}$\\
+$(e^x)' = e^x$, \quad $(\ln x)' = 1/x$\\
+$(\sin x)' = \cos x$, \quad $(\cos x)' = -\sin x$\\
+Regla de la cadena: $(f\circ g)' = f'(g)\,g'$
+
+\tema{Integrales}
+$\int x^n\,dx = \frac{x^{n+1}}{n+1} + C$\\
+$\int e^x\,dx = e^x + C$\\
+$\int \frac1x\,dx = \ln|x| + C$\\
+Por partes: $\int u\,dv = uv - \int v\,du$
+
+\tema{Probabilidad}
+$P(A\mid B) = \frac{P(A\cap B)}{P(B)}$\\
+Bayes: $P(A\mid B) = \frac{P(B\mid A)P(A)}{P(B)}$\\
+$E[X] = \sum x\,p(x)$, \quad $\mathrm{Var}(X)=E[X^2]-E[X]^2$
+
+\columnbreak
+\tema{Álgebra lineal}
+$\det(AB)=\det A\det B$\\
+$A\mathbf{v}=\lambda\mathbf{v}$\\
+$(AB)^{\top} = B^{\top}A^{\top}$\\
+Proyección: $\mathrm{proj}_{\mathbf{u}}\mathbf{v} = \frac{\mathbf{v}\cdot\mathbf{u}}{\mathbf{u}\cdot\mathbf{u}}\mathbf{u}$
+
+\tema{Series}
+$\sum_{k=0}^{\infty} r^k = \frac{1}{1-r}$, \quad $|r|<1$\\
+$e^x = \sum_{k=0}^{\infty}\frac{x^k}{k!}$
+
+\tema{Trigonometría}
+$\sin^2 x + \cos^2 x = 1$\\
+$\sin(a\pm b) = \sin a\cos b \pm \cos a\sin b$\\
+$\cos 2x = \cos^2 x - \sin^2 x$
+
+\tema{Estadística}
+$\bar{x} = \frac1n\sum x_i$\\
+$s^2 = \frac{1}{n-1}\sum (x_i-\bar{x})^2$\\
+$z = \frac{\bar{x}-\mu}{\sigma/\sqrt{n}}$
+
+\end{multicols}
+\end{document}

@@ -1,0 +1,49 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, urlcolor=blue!50!black]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.6em}
+\pagestyle{empty}
+
+\begin{document}
+{\LARGE\bfseries @@TITLE@@}
+
+\begin{tabular}{@{}ll}
+  \textbf{De:}    & @@AUTHOR@@ (@@INSTITUTION@@) \\
+  \textbf{Fecha:} & @@DATE@@ \\
+  \textbf{Asunto:} & Resultados principales y siguientes pasos \\
+\end{tabular}
+\hrule
+
+\section*{Resumen}
+Dos o tres frases con la conclusión. Quien solo lea esta sección debe quedarse con lo importante.
+
+\section*{Resultados}
+\begin{table}[H]
+  \centering
+  \caption*{Estimación principal}
+  \begin{tabular}{lrr}
+    \toprule
+    Especificación & Efecto & Error est. \\
+    \midrule
+    (1) Base      & 0.42 & 0.08 \\
+    (2) Controles & 0.37 & 0.09 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section*{Siguientes pasos}
+\begin{itemize}
+  \item Revisar la robustez con una muestra alternativa.
+  \item Preparar la figura para la presentación.
+\end{itemize}
+\end{document}

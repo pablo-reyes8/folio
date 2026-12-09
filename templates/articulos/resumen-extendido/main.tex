@@ -1,0 +1,51 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=2cm]{geometry}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!50!black]{hyperref}
+\setlist{nosep}
+\pagestyle{empty}
+
+\begin{document}
+\begin{center}
+  {\Large\bfseries @@TITLE@@}\\[0.6em]
+  @@AUTHOR@@\\
+  {\small\itshape @@INSTITUTION@@ \quad \texttt{@@EMAIL@@}}
+\end{center}
+\vspace{0.4em}\hrule\vspace{0.8em}
+
+\noindent\textbf{Palabras clave:} palabra uno; palabra dos; palabra tres.
+
+\section*{Motivación}
+Explica por qué importa el problema y qué vacío ocupa este trabajo. Dos o tres frases bastan.
+
+\section*{Método}
+\begin{itemize}
+  \item Datos y muestra.
+  \item Estrategia de identificación o diseño del experimento.
+  \item Herramientas utilizadas.
+\end{itemize}
+
+\section*{Resultados preliminares}
+Presenta el hallazgo principal con una cifra o una figura. La ecuación de referencia es
+\[
+  y_i = \alpha + \beta x_i + \varepsilon_i .
+\]
+
+\section*{Contribución y pasos siguientes}
+Resume el aporte y lo que falta por hacer.
+
+\section*{Referencias}
+\begin{enumerate}[label={[\arabic*]}]
+  \item Apellido, N. (2024). \textit{Título de la referencia}. Revista, 12(3), 101--125.
+  \item Apellido, M. (2022). \textit{Otro título}. Editorial.
+\end{enumerate}
+\end{document}

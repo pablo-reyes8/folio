@@ -1,0 +1,47 @@
+\documentclass[journal]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{cite}
+
+\begin{document}
+
+\title{@@TITLE@@}
+
+\author{@@AUTHOR@@,~\IEEEmembership{Member,~IEEE}
+\thanks{@@INSTITUTION@@. E-mail: @@EMAIL@@.}}
+
+\markboth{Journal of Example Transactions, Vol.~1, No.~1, 2026}%
+{Author: Short Title}
+
+\maketitle
+
+\begin{abstract}
+The abstract summarizes the problem, the approach and the key results. It should be self-contained and free of citations.
+\end{abstract}
+
+\begin{IEEEkeywords}
+keyword one, keyword two, keyword three.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{T}{his} template follows the IEEE journal layout. Cite prior work with~\cite{ref1}.
+
+\section{Problem Formulation}
+We consider the optimization problem
+\begin{equation}
+  \min_{x \in \mathcal{X}} \; f(x) + \lambda \lVert x \rVert_1 .
+\end{equation}
+
+\section{Experiments}
+Describe the setup and report results in tables and figures.
+
+\section{Conclusion}
+Summarize the contributions.
+
+\begin{thebibliography}{1}
+\bibitem{ref1} A. Author and B. Author, ``Title of the article,'' \textit{IEEE Trans. Example}, vol.~12, no.~3, pp.~101--125, 2024.
+\end{thebibliography}
+
+\end{document}

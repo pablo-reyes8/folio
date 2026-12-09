@@ -1,0 +1,53 @@
+\documentclass[10pt, twocolumn]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[margin=1.9cm, columnsep=0.7cm]{geometry}
+\usepackage{microtype}
+\usepackage{xcolor}
+\usepackage[colorlinks=true, linkcolor=black, citecolor=black, urlcolor=blue!50!black]{hyperref}
+
+\title{\vspace{-1cm}@@TITLE@@}
+\author{@@AUTHOR@@\\ {\small @@INSTITUTION@@}}
+\date{@@DATE@@}
+
+\begin{document}
+\twocolumn[
+  \maketitle
+  \begin{abstract}
+  Resumen a todo el ancho de la página, encima de las dos columnas. Explica el problema, el método y el resultado principal en pocas líneas.
+  \end{abstract}
+  \vspace{1em}
+]
+
+\section{Introducción}
+El texto fluye en dos columnas, como en la mayoría de las revistas. Las figuras y tablas pueden ocupar una columna o, con \texttt{figure*}, las dos. Escribe aquí el contexto y la contribución del trabajo.
+
+\section{Método}
+Las ecuaciones numeradas funcionan igual que en una columna:
+\begin{equation}
+  \mathcal{L}(\theta) = -\sum_{i=1}^{n} \log p(y_i \mid x_i, \theta).
+\end{equation}
+
+\section{Resultados}
+\begin{table}[htbp]
+  \centering
+  \caption{Tabla de una columna.}
+  \begin{tabular}{lrr}
+    \toprule
+    Modelo & Exactitud & F1 \\
+    \midrule
+    A & 0.81 & 0.78 \\
+    B & 0.86 & 0.84 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusiones}
+Cierra con lo esencial.
+
+\end{document}

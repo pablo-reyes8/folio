@@ -7,6 +7,7 @@ const settings = require('./settings');
 const ws = require('./workspace');
 const compiler = require('./compiler');
 const importer = require('./importer');
+const templates = require('./templates');
 
 let win = null;
 
@@ -92,6 +93,7 @@ app.whenReady().then(() => {
   const s = settings.load();
   // La carpeta de proyectos vive fuera de la app. Si no hay una configurada (computador nuevo)
   // o ya no existe, la interfaz muestra la pantalla de bienvenida para elegirla.
+  templates.init(app.getPath('userData'));
   if (s.workspace && fs.existsSync(s.workspace)) ws.setRoot(s.workspace);
   if (s.distro) compiler.seedDistro(s.distro);
 
@@ -108,6 +110,9 @@ app.whenReady().then(() => {
         const base = compiler.buildDir(parts[0]);
         file = path.resolve(base, ...parts.slice(1));
         if (!file.startsWith(base)) throw new Error('fuera');
+      } else if (u.host === 'template') {
+        file = templates.thumbOf(parts[0]);
+        if (!file) return new Response('no', { status: 404 });
       } else if (u.host === 'thumb') file = path.join(thumbsDir(), path.basename(parts[0]) + '.png');
       else return new Response('no', { status: 404 });
       if (!fs.existsSync(file)) return new Response('no existe', { status: 404 });
@@ -222,6 +227,20 @@ function importAny(paths, destRel) {
   }
   return report;
 }
+// ---- plantillas
+handle('templates:list', () => templates.list());
+handle('templates:create', (id, parentRel, name, vars) => templates.create(id, parentRel, name, vars));
+handle('templates:saveAs', (rel, opts) => {
+  const p = ws.scan().projects.find((x) => x.rel === rel);
+  const thumb = p ? path.join(thumbsDir(), p.id + '.png') : null;
+  return templates.saveAs(rel, { ...opts, thumbFile: thumb });
+});
+handle('templates:importZip', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Importar plantilla (.zip)', properties: ['openFile'], filters: [{ name: 'Zip', extensions: ['zip'] }] });
+  if (r.canceled) return null;
+  return templates.importZip(r.filePaths[0], importer);
+});
+handle('templates:remove', (id) => templates.remove(id));
 handle('ws:exportProject', async (rel) => {
   const r = await dialog.showSaveDialog(win, { title: 'Exportar proyecto como .zip', defaultPath: path.basename(rel) + '.zip', filters: [{ name: 'Zip', extensions: ['zip'] }] });
   if (r.canceled || !r.filePath) return null;

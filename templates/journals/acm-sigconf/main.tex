@@ -1,0 +1,47 @@
+\documentclass[sigconf, nonacm]{acmart}
+\usepackage[utf8]{inputenc}
+
+\begin{document}
+
+\title{@@TITLE@@}
+
+\author{@@AUTHOR@@}
+\affiliation{%
+  \institution{@@INSTITUTION@@}
+  \country{}}
+\email{@@EMAIL@@}
+
+\begin{abstract}
+A brief summary of the work in 150--200 words. The ACM \texttt{sigconf} format is used by most ACM conferences.
+\end{abstract}
+
+\keywords{keyword one, keyword two, keyword three}
+
+\maketitle
+
+\section{Introduction}
+Introduce the problem and contributions. Cite related work~\cite{knuth84}.
+
+\section{Approach}
+Describe the method. Equations, figures and tables follow the standard \LaTeX{} commands.
+
+\begin{table}
+  \caption{Example results}
+  \label{tab:results}
+  \begin{tabular}{ccc}
+    \toprule
+    Method & Metric A & Metric B \\
+    \midrule
+    Baseline & 0.71 & 0.64 \\
+    Ours     & 0.78 & 0.70 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusion}
+Summarize and discuss limitations.
+
+\bibliographystyle{ACM-Reference-Format}
+\bibliography{references}
+
+\end{document}

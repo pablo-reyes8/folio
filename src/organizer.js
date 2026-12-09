@@ -112,6 +112,7 @@ export function createOrganizer(app) {
       const modified = [...projects()].sort((a, b) => b.mtime - a.mtime).filter((p) => !opened.includes(p)).slice(0, Math.max(0, 24 - opened.length));
       return { title: 'Recientes', subtitle: 'Abiertos y modificados hace poco', folders: [], projects: [...opened, ...modified], flat: true, keepOrder: true };
     }
+    if (L.kind === 'templates') return { title: 'Plantillas', templates: true, folders: [], projects: [], flat: true };
     if (L.kind === 'favorites') return { title: 'Favoritos', folders: [], projects: sortProjects(projects().filter((p) => p.meta.favorite)), flat: true };
     if (L.kind === 'archived') return { title: 'Archivados', folders: [], projects: sortProjects(projects().filter((p) => p.meta.status === 'archivado')), flat: true };
     if (L.kind === 'status') return { title: statusLabel(L.status), folders: [], projects: sortProjects(projects().filter((p) => p.meta.status === L.status)), flat: true };
@@ -348,6 +349,7 @@ export function createOrganizer(app) {
       ...STATUS.map((s) => ({ label: s.label, checked: (p.meta.status || 'activo') === s.value, run: () => setMeta(p, { status: s.value }) })),
       'sep',
       { label: 'Exportar como .zip…', icon: 'download', run: () => api.call('ws:exportProject', p.rel).catch(errorToast) },
+      { label: 'Guardar como plantilla…', icon: 'fileText', run: () => saveAsTemplate(p) },
       { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('ws:reveal', p.rel) },
       'sep',
       { label: 'Eliminar…', icon: 'trash', danger: true, hint: 'Supr', run: () => trashProjects([p]) },
@@ -396,6 +398,7 @@ export function createOrganizer(app) {
     const here = currentFolderRel();
     menu([
       { label: 'Proyecto…', icon: 'filePlus', hint: 'Ctrl N', run: () => newProject(here) },
+      { label: 'Desde una plantilla…', icon: 'fileText', run: () => go({ kind: 'templates' }) },
       { label: 'Carpeta…', icon: 'folderPlus', hint: 'Ctrl Shift N', run: () => newFolder(here) },
       'sep',
       { label: 'Importar .zip…', icon: 'upload', run: () => importInto(here, 'zip') },
@@ -447,6 +450,164 @@ export function createOrganizer(app) {
       const r = await api.call('ws:importPaths', paths, destRel);
       stop(); await refresh(); reportImport(r);
     } catch (e) { stop(); errorToast(e); }
+  }
+
+  // ------------------------------------------------------------ plantillas
+
+  const tpl = { data: null, cat: localStorage.getItem('folio.tplCat') || 'all', q: '' };
+  const TPL_FIELDS = { title: 'Título del documento', author: 'Autor o autores', institution: 'Institución', email: 'Correo', date: 'Fecha (vacío = la de hoy)' };
+  const tplUrl = (t) => `folio://template/${encodeURIComponent(t.id)}?v=${Math.round(t.thumb?.mtime || 0)}`;
+  const catLabel = (id) => (id === 'mias' ? 'Mis plantillas' : tpl.data.categories.find((c) => c.id === id)?.label || id);
+
+  async function loadTemplates() {
+    tpl.data = await api.call('templates:list');
+    return tpl.data;
+  }
+
+  /** Portada de una plantilla: su miniatura precompilada, o una hoja tipográfica si no tiene. */
+  function tplPage(t) {
+    const landscape = t.thumb && t.thumb.w > t.thumb.h;
+    const el = h(`div.page${landscape ? '.landscape' : ''}`);
+    if (t.thumb) el.append(h('img', { src: tplUrl(t), alt: '', draggable: false, loading: 'lazy' }));
+    else el.append(h('div.cover', h('div.cover-title', t.name), h('div.cover-lines', Array.from({ length: 9 }, (_, i) => h('i', { style: { width: (i % 4 === 3 ? 62 : 100) + '%' } })))));
+    return el;
+  }
+
+  async function renderTemplates() {
+    clear(main);
+    if (!tpl.data) { main.append(h('div.empty', h('p.empty-title', 'Cargando plantillas…'))); try { await loadTemplates(); } catch (e) { errorToast(e); return; } if (st.loc.kind !== 'templates') return; clear(main); }
+    const { categories, templates } = tpl.data;
+    const q = tpl.q.trim().toLowerCase();
+    const mine = templates.filter((t) => t.source === 'user');
+    const tabs = [{ id: 'all', label: 'Todas', n: templates.length }, ...categories.map((c) => ({ id: c.id, label: c.label, n: templates.filter((t) => t.category === c.id).length })), ...(mine.length ? [{ id: 'mias', label: 'Mis plantillas', n: mine.length }] : [])];
+    if (!tabs.some((t) => t.id === tpl.cat)) tpl.cat = 'all';
+    const match = (t) => !q || [t.name, t.description, ...(t.tags || []), catLabel(t.category)].join(' ').toLowerCase().includes(q);
+
+    const gridEl = h('div.tpl-body');
+    const drawGrid = () => {
+      clear(gridEl);
+      const shown = templates.filter((t) => match(t) && (tpl.cat === 'all' || t.category === tpl.cat));
+      if (!shown.length) { gridEl.append(h('div.empty', h('p.empty-title', q ? 'Ninguna plantilla coincide' : 'Aquí no hay plantillas todavía'), tpl.cat === 'mias' ? h('p.empty-text', 'Guarda un proyecto con clic derecho → “Guardar como plantilla”, o importa un .zip.') : null)); return; }
+      const groups = tpl.cat === 'all' ? [...categories.map((c) => c.id), 'mias'] : [tpl.cat];
+      for (const g of groups) {
+        const items = shown.filter((t) => t.category === g);
+        if (!items.length) continue;
+        gridEl.append(h('section.section',
+          tpl.cat === 'all' ? h('h2.section-title', catLabel(g)) : null,
+          h('div.gallery.tpl-gallery', items.map(tplCard))));
+      }
+    };
+    const tabsEl = h('div.ftabs');
+    const drawTabs = () => {
+      clear(tabsEl);
+      for (const t of tabs) tabsEl.append(h(`button.ftab${tpl.cat === t.id ? '.on' : ''}`, { onclick: () => { tpl.cat = t.id; localStorage.setItem('folio.tplCat', t.id); drawTabs(); drawGrid(); } }, t.label, h('span.ftab-n', String(t.n))));
+    };
+    const input = h('input.search-input', { type: 'search', placeholder: 'Buscar plantillas: póster, IEEE, tesis…', value: tpl.q, spellcheck: false, oninput: debounce((e) => { tpl.q = e.target.value; drawGrid(); }, 100) });
+    scrollEl = h('div.org-scroll');
+    main.append(
+      h('header.org-head',
+        h('div.titlebar-drag'),
+        h('div.crumbs'),
+        h('h1.display', 'Plantillas'),
+        h('p.head-desc.plain', 'Empieza con la estructura lista: eliges, personalizas lo básico y se crea el proyecto donde quieras.'),
+        h('div.head-row',
+          h('div.head-sub', tabsEl),
+          h('div.head-tools',
+            h('label.search', icon('search'), input),
+            h('button.btn', { onclick: importTemplateZip }, icon('upload'), h('span', 'Importar .zip')),
+          ),
+        ),
+      ),
+      scrollEl,
+    );
+    scrollEl.append(gridEl);
+    drawTabs(); drawGrid();
+  }
+
+  function tplCard(t) {
+    const card = h('div.card.tpl', {
+      tabIndex: 0, title: t.description,
+      onclick: () => openTemplate(t),
+      onkeydown: (e) => { if (e.key === 'Enter') openTemplate(t); },
+      oncontextmenu: (e) => {
+        e.preventDefault();
+        menu([
+          { label: 'Usar esta plantilla…', icon: 'arrowRight', run: () => openTemplate(t) },
+          t.source === 'user' ? 'sep' : null,
+          t.source === 'user' ? { label: 'Eliminar plantilla…', icon: 'trash', danger: true, run: () => removeTemplate(t) } : null,
+        ], { x: e.clientX, y: e.clientY });
+      },
+    },
+      h('div.card-stage', tplPage(t)),
+      h('div.card-info',
+        h('div.card-name', h('span', t.name)),
+        h('div.card-meta', t.source === 'user' ? 'Mía' : plural(t.files, 'archivo', 'archivos')),
+      ),
+    );
+    return card;
+  }
+
+  async function removeTemplate(t) {
+    if (!(await confirm({ title: `¿Eliminar la plantilla “${t.name}”?`, message: 'Los proyectos que ya creaste con ella no cambian.', okText: 'Eliminar', danger: true }))) return;
+    try { await api.call('templates:remove', t.id); await loadTemplates(); renderTemplates(); toast('Plantilla eliminada'); } catch (e) { errorToast(e); }
+  }
+
+  async function importTemplateZip() {
+    try {
+      const id = await api.call('templates:importZip');
+      if (!id) return;
+      await loadTemplates(); tpl.cat = 'mias'; renderTemplates();
+      toast('Plantilla importada en “Mis plantillas”');
+    } catch (e) { errorToast(e); }
+  }
+
+  /** Diálogo para crear un proyecto desde una plantilla: nombre, datos básicos y carpeta de destino. */
+  async function openTemplate(t) {
+    const saved = JSON.parse(localStorage.getItem('folio.tplVars') || '{}');
+    const name = h('input.input', { value: t.name, spellcheck: false });
+    const inputs = {};
+    const fields = t.fields.map((k) => {
+      inputs[k] = h('input.input', { value: k === 'author' || k === 'institution' || k === 'email' ? saved[k] || '' : '', placeholder: k === 'title' ? 'Por defecto, el nombre del proyecto' : '', spellcheck: false });
+      return [h('label.field-label', TPL_FIELDS[k]), inputs[k]];
+    });
+    let where = st.loc.kind === 'folder' ? st.loc.rel : '';
+    const sel = h('select.select', { onchange: (e) => { where = e.target.value; } },
+      h('option', { value: '' }, 'Todos los proyectos (raíz)'),
+      ...[...folders()].sort((a, b) => collator.compare(a.rel, b.rel)).map((f) => h('option', { value: f.rel, selected: f.rel === where }, ' '.repeat(f.rel.split('/').length - 1) + f.name)));
+    sel.value = where;
+    const body = h('div.tpl-dialog',
+      h('div.tpl-preview', tplPage(t)),
+      h('div.tpl-form',
+        h('p.tpl-desc', t.description),
+        t.tags?.length ? h('div.tpl-tags', t.tags.map((x) => h('span.tag', x))) : null,
+        h('label.field-label', 'Nombre del proyecto'), name,
+        fields,
+        h('label.field-label', 'Crear en'), sel,
+        h('p.field-hint', t.engine !== 'pdflatex' ? `Usa ${t.engine}. ` : '', `Incluye ${plural(t.files, 'archivo', 'archivos')}; puedes cambiar todo después.`),
+      ),
+    );
+    const v = await modal({
+      title: t.name, width: 760, cls: 'tpl-modal', body,
+      actions: [{ label: 'Cancelar' }, { label: 'Crear proyecto', primary: true, getValue: () => (name.value.trim() ? { name: name.value.trim() } : undefined) }],
+      onOpen: () => setTimeout(() => { name.focus(); name.select(); }, 30),
+    });
+    if (!v) return;
+    const vars = Object.fromEntries(Object.entries(inputs).map(([k, el]) => [k, el.value.trim()]));
+    localStorage.setItem('folio.tplVars', JSON.stringify({ ...saved, author: vars.author ?? saved.author, institution: vars.institution ?? saved.institution, email: vars.email ?? saved.email }));
+    const r = await act(() => api.call('templates:create', t.id, where, v.name, vars));
+    if (r) { toast(`Proyecto “${v.name}” creado`); app.openProject(r.id); }
+  }
+
+  async function saveAsTemplate(p) {
+    const nm = h('input.input', { value: p.name, spellcheck: false });
+    const desc = h('textarea.input.textarea', { rows: 3, placeholder: 'Para qué sirve esta plantilla', spellcheck: true }, p.meta.description || '');
+    const v = await modal({
+      title: 'Guardar como plantilla', body: [h('label.field-label', 'Nombre'), nm, h('label.field-label', 'Descripción'), desc,
+        h('p.field-hint', 'Se guarda una copia de los archivos de este proyecto. Aparecerá en Plantillas → Mis plantillas.')],
+      actions: [{ label: 'Cancelar' }, { label: 'Guardar plantilla', primary: true, getValue: () => (nm.value.trim() ? { name: nm.value.trim(), description: desc.value.trim() } : undefined) }],
+    });
+    if (!v) return;
+    try { await api.call('templates:saveAs', p.rel, v); tpl.data = null; toast('Guardada en Plantillas → Mis plantillas', { action: { label: 'Ver', run: () => { tpl.cat = 'mias'; go({ kind: 'templates' }); } } }); } catch (e) { errorToast(e); }
   }
 
   // ------------------------------------------------------------ piezas visuales
@@ -637,6 +798,8 @@ export function createOrganizer(app) {
         navItem('Favoritos', 'star', { kind: 'favorites' }, counts.favorites || null),
         reviewN ? navItem('En revisión', 'edit', { kind: 'status', status: 'revision' }, reviewN) : null,
         navItem('Archivados', 'archive', { kind: 'archived' }, counts.archived || null),
+        h('div.nav-gap'),
+        navItem('Plantillas', 'fileText', { kind: 'templates' }),
       ),
       h('div.side-scroll',
         h('div.side-head', h('span', 'Carpetas'), h('button.side-add', { title: 'Nueva carpeta en la raíz', onclick: () => newFolder('') }, icon('plus', { size: 14 }))),
@@ -666,6 +829,7 @@ export function createOrganizer(app) {
   // ------------------------------------------------------------ área principal
 
   function renderMain() {
+    if (st.loc.kind === 'templates' && !st.query) return renderTemplates();
     clear(main);
     const s = app.state.settings;
     const view = currentView();
@@ -740,7 +904,7 @@ export function createOrganizer(app) {
 
   /** Solo el contenido (carpetas y proyectos) y la línea de conteo: lo que cambia al buscar o filtrar. */
   function renderContent() {
-    if (!scrollEl) return;
+    if (!scrollEl || (st.loc.kind === 'templates' && !st.query)) return;
     const prevScroll = scrollEl.scrollTop;
     const s = app.state.settings;
     const view = currentView();
@@ -809,7 +973,7 @@ export function createOrganizer(app) {
       img.onload = () => { clear(el).append(img); el.classList.add('fresh'); };
     }
     // el aviso de "Generar miniaturas" puede haber cambiado
-    if (subEl && !st.query) renderContent();
+    if (subEl && !st.query && st.loc.kind !== 'templates') renderContent();
   }
 
   /** Indicador discreto del generador automático, abajo en la barra lateral. */
@@ -973,6 +1137,7 @@ export function createOrganizer(app) {
     refresh,
     go,
     newProject,
+    openTemplates: () => go({ kind: 'templates' }),
     reveal(rel) {
       const p = byRel(rel);
       if (!p) return;

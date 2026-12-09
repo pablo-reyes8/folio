@@ -1,0 +1,52 @@
+\documentclass[11pt, addpoints]{exam}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage[margin=2.2cm]{geometry}
+
+\pagestyle{headandfoot}
+\firstpageheader{@@INSTITUTION@@}{\textbf{@@TITLE@@}}{@@DATE@@}
+\runningheader{@@TITLE@@}{}{Página \thepage\ de \numpages}
+\firstpagefooter{}{}{}
+\runningfooter{}{}{}
+\runningheadrule
+\pointsinmargin
+\bracketedpoints
+
+\begin{document}
+
+\noindent Nombre: \enspace\makebox[3.5in]{\hrulefill}\hfill Grupo: \enspace\makebox[1in]{\hrulefill}
+
+\vspace{0.4cm}
+\noindent\textit{Instrucciones: responde con claridad y justifica tus respuestas. Sin calculadora.}
+
+\vspace{0.4cm}
+\begin{center}
+  \gradetable[h][questions]
+\end{center}
+
+\begin{questions}
+  \question[10] Calcula la derivada de $f(x)=x^{3}\ln x$.
+  \begin{solution}
+    $f'(x)=3x^{2}\ln x + x^{2}$.
+  \end{solution}
+
+  \question[15] Resuelve la ecuación $x^{2}-5x+6=0$.
+  \begin{solution}
+    $(x-2)(x-3)=0$, luego $x=2$ o $x=3$.
+  \end{solution}
+
+  \question[10] Señala la afirmación verdadera.
+  \begin{choices}
+    \choice La suma de dos números impares es impar.
+    \CorrectChoice La suma de dos números impares es par.
+    \choice El producto de dos pares es impar.
+  \end{choices}
+
+  \question[15] Demuestra que $\sqrt{2}$ es irracional.
+  \vspace{4cm}
+\end{questions}
+
+\end{document}

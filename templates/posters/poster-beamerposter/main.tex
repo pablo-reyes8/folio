@@ -1,0 +1,83 @@
+\documentclass[final]{beamer}
+\usepackage[orientation=landscape, size=a0, scale=1.4]{beamerposter}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\definecolor{acento}{RGB}{30, 70, 130}
+\usetheme{default}
+\setbeamercolor{block title}{fg=white, bg=acento}
+\setbeamercolor{block body}{fg=black, bg=acento!6}
+\setbeamerfont{block title}{series=\bfseries, size=\Huge}
+\setbeamerfont{block body}{size=\huge}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{headline}{}
+\setbeamertemplate{footline}{}
+
+\title{\Huge\bfseries @@TITLE@@}
+\author{\Large @@AUTHOR@@}
+\institute{\large @@INSTITUTION@@ \quad @@EMAIL@@}
+
+\begin{document}
+\begin{frame}[t]
+  \begin{columns}[t]
+    \begin{column}{\textwidth}
+      \centering
+      \vspace{1cm}
+      {\color{acento}\usebeamerfont{title}\inserttitle}\\[1cm]
+      \insertauthor\\[0.4cm]
+      \insertinstitute
+      \vspace{1.2cm}
+    \end{column}
+  \end{columns}
+
+  \begin{columns}[t]
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Introducción}
+        Contexto, pregunta y contribución. Texto breve y frases cortas.
+        \begin{itemize}
+          \item Punto uno
+          \item Punto dos
+          \item Punto tres
+        \end{itemize}
+      \end{block}
+      \begin{block}{Datos}
+        Fuentes y muestra utilizadas.
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Método}
+        \[ y_{it} = \alpha_i + \lambda_t + \beta D_{it} + \varepsilon_{it} \]
+        Explica en una línea cada término.
+      \end{block}
+      \begin{block}{Resultados}
+        \centering
+        \begin{tabular}{lrr}
+          \toprule
+          Modelo & Efecto & E.E. \\
+          \midrule
+          Base & 0.42 & 0.08 \\
+          Final & 0.37 & 0.09 \\
+          \bottomrule
+        \end{tabular}
+      \end{block}
+    \end{column}
+    \begin{column}{0.32\textwidth}
+      \begin{block}{Conclusiones}
+        \begin{enumerate}
+          \item Primera conclusión.
+          \item Segunda conclusión.
+        \end{enumerate}
+      \end{block}
+      \begin{block}{Referencias}
+        \footnotesize Autor, A. (2024). \emph{Título}. Revista.
+      \end{block}
+    \end{column}
+  \end{columns}
+\end{frame}
+\end{document}

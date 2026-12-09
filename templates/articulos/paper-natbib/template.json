@@ -1,0 +1,6 @@
+{
+  "name": "Paper con bibliografía",
+  "description": "Paper académico con natbib, archivo .bib de ejemplo y carpeta de figuras. Citas autor-año listas para usar.",
+  "tags": ["paper", "natbib", "bibtex"],
+  "main": "main.tex"
+}

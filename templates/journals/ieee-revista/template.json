@@ -1,0 +1,6 @@
+{
+  "name": "IEEE — revista (Transactions)",
+  "description": "Formato de revista IEEE con encabezado corriente, inicial capitular y bibliografía numerada.",
+  "tags": ["IEEE", "transactions", "revista"],
+  "main": "main.tex"
+}

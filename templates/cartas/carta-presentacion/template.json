@@ -1,0 +1,6 @@
+{
+  "name": "Carta de presentación",
+  "description": "Cover letter moderna con encabezado limpio para postulaciones a empleos, becas o doctorados.",
+  "tags": ["carta", "postulación", "cover letter"],
+  "main": "main.tex"
+}

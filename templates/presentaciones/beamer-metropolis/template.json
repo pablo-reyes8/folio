@@ -1,0 +1,6 @@
+{
+  "name": "Beamer — Metropolis",
+  "description": "El tema moderno más popular: barra de progreso, portadas de sección y diapositiva final destacada.",
+  "tags": ["beamer", "metropolis", "moderno"],
+  "main": "main.tex"
+}

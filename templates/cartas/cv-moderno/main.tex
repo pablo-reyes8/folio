@@ -1,0 +1,65 @@
+\documentclass[10pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[spanish]{babel}
+\usepackage[a4paper, left=7.6cm, right=1.6cm, top=1.9cm, bottom=1.5cm]{geometry}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{eso-pic}
+\usepackage[absolute, overlay]{textpos}
+\usepackage[colorlinks=true, urlcolor=white]{hyperref}
+
+\definecolor{lateral}{RGB}{34, 40, 52}
+\definecolor{acento}{RGB}{230, 160, 60}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.3em}
+\setlength{\TPHorizModule}{1cm}
+\setlength{\TPVertModule}{1cm}
+\setlist{nosep, leftmargin=1.1em}
+
+% barra lateral oscura en el fondo de la página
+\AddToShipoutPictureBG*{%
+  \AtPageLowerLeft{\color{lateral}\rule{6.4cm}{\paperheight}}}
+
+\newcommand{\titulo}[1]{\vspace{1em}{\large\bfseries #1}\\[-0.5em]{\color{acento}\rule{2em}{1.4pt}}\par\vspace{0.3em}}
+
+\begin{document}
+
+\begin{textblock}{4.6}(0.9, 2.0)
+  \begingroup\color{white}
+  {\Large\bfseries @@AUTHOR@@\par}
+  \vspace{0.2em}{\color{acento}\rule{2em}{1.4pt}}\par
+  \vspace{0.8em}
+  \small
+  @@INSTITUTION@@\par
+  \vspace{0.3em}
+  @@EMAIL@@\par
+  \vspace{1.6em}
+  {\bfseries\color{acento}HABILIDADES}\par
+  Python\par R\par SQL\par \LaTeX\par
+  \vspace{1.2em}
+  {\bfseries\color{acento}IDIOMAS}\par
+  Español (nativo)\par Inglés (C1)
+\endgroup\end{textblock}
+
+\titulo{Perfil}
+Profesional con experiencia en análisis de datos y comunicación de resultados. Escribe aquí dos o tres líneas que te describan.
+
+\titulo{Experiencia}
+\textbf{Analista de datos} \hfill 2023 -- presente\\
+{\itshape Empresa Ejemplo}
+\begin{itemize}
+  \item Automaticé reportes que ahorran 10 horas semanales.
+  \item Diseñé tableros para la gerencia.
+\end{itemize}
+
+\titulo{Formación}
+\textbf{Maestría en Economía} \hfill 2022 -- 2024\\
+{\itshape Universidad Ejemplo}
+
+\titulo{Proyectos}
+\textbf{Proyecto destacado.} Una línea sobre qué hiciste y qué lograste.
+
+\end{document}

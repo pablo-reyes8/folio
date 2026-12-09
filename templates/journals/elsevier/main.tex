@@ -1,0 +1,59 @@
+\documentclass[preprint, 12pt]{elsarticle}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{lineno}
+
+\journal{Journal of Example Studies}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{@@TITLE@@}
+
+\author[inst1]{@@AUTHOR@@\corref{cor1}}
+\ead{@@EMAIL@@}
+\cortext[cor1]{Corresponding author}
+\address[inst1]{@@INSTITUTION@@}
+
+\begin{abstract}
+A concise summary of the objectives, methods, results and conclusions of the study.
+\end{abstract}
+
+\begin{keyword}
+keyword one \sep keyword two \sep keyword three
+\end{keyword}
+
+\end{frontmatter}
+
+\section{Introduction}
+Elsevier preprint layout. Cite with numbers~\cite{ref1}.
+
+\section{Methods}
+\begin{equation}
+  \mathbb{E}[Y \mid X] = X\beta .
+\end{equation}
+
+\section{Results}
+\begin{table}[htbp]
+  \centering
+  \caption{Example table.}
+  \begin{tabular}{lrr}
+    \toprule
+    Variable & Estimate & S.E. \\
+    \midrule
+    $x_1$ & 0.42 & 0.08 \\
+    $x_2$ & 0.17 & 0.05 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\section{Conclusions}
+Summarize the main findings.
+
+\bibliographystyle{elsarticle-num}
+\bibliography{references}
+
+\end{document}

@@ -1,0 +1,6 @@
+{
+  "name": "Póster A1 sencillo",
+  "description": "Póster vertical A1 con una franja de color y dos columnas. Sin clases especiales: fácil de modificar a mano.",
+  "tags": ["póster", "A1", "multicol", "vertical"],
+  "main": "main.tex"
+}

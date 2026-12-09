@@ -1,0 +1,6 @@
+{
+  "name": "Póster A0 (tikzposter)",
+  "description": "Póster vertical A0 en dos columnas con bloques de color y nota destacada. El más fácil de personalizar.",
+  "tags": ["póster", "A0", "tikzposter", "vertical"],
+  "main": "main.tex"
+}
