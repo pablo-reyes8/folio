@@ -1,11 +1,11 @@
 // Editor de código: CodeMirror 6 con modo LaTeX, búsqueda y autocompletado de
 // comandos, \ref (etiquetas del proyecto), \cite (claves de los .bib) e \includegraphics.
-import { EditorState, Compartment, EditorSelection, StateEffect, StateField } from '@codemirror/state';
+import { EditorState, Compartment, EditorSelection, StateEffect, StateField, Prec } from '@codemirror/state';
 import {
   EditorView, keymap, lineNumbers, highlightActiveLine, highlightActiveLineGutter, drawSelection,
   dropCursor, rectangularSelection, crosshairCursor, highlightSpecialChars, Decoration,
 } from '@codemirror/view';
-import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, toggleComment, insertNewlineKeepIndent } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches, search, openSearchPanel } from '@codemirror/search';
 import { StreamLanguage, HighlightStyle, syntaxHighlighting, bracketMatching, foldGutter, foldKeymap, indentOnInput, indentUnit } from '@codemirror/language';
 import { autocompletion, completionKeymap, closeBrackets, closeBracketsKeymap, startCompletion } from '@codemirror/autocomplete';
@@ -14,6 +14,19 @@ import { python } from '@codemirror/legacy-modes/mode/python';
 import { json } from '@codemirror/legacy-modes/mode/javascript';
 import { r } from '@codemirror/legacy-modes/mode/r';
 import { tags as t } from '@lezer/highlight';
+
+// Sección en la que estás (se sombrea suave mientras bajas por el documento)
+const sectionEffect = StateEffect.define();
+const sectionMark = Decoration.line({ class: 'cm-section-line' });
+const sectionField = StateField.define({
+  create: () => Decoration.none,
+  update(deco, tr) {
+    deco = deco.map(tr.changes);
+    for (const e of tr.effects) if (e.is(sectionEffect)) deco = e.value;
+    return deco;
+  },
+  provide: (f) => EditorView.decorations.from(f),
+});
 
 // Resaltado temporal de líneas (al saltar desde el PDF con SyncTeX)
 const flashEffect = StateEffect.define();
@@ -102,6 +115,7 @@ function baseTheme(dark, fontSize) {
     '.cm-search [name=close]': { fontSize: '18px', color: 'var(--ash)', padding: '0 6px' },
     '.cm-searchMatch': { backgroundColor: dark ? 'rgba(224,178,122,0.25)' : 'rgba(255,196,0,0.28)' },
     '.cm-searchMatch-selected': { backgroundColor: dark ? 'rgba(224,178,122,0.5)' : 'rgba(255,170,0,0.5)' },
+    '.cm-section-line': { backgroundColor: dark ? 'rgba(110,140,255,0.085)' : 'rgba(60,90,220,0.07)', boxShadow: dark ? 'inset 3px 0 0 rgba(130,160,255,0.55)' : 'inset 3px 0 0 rgba(60,90,220,0.45)' },
     '.cm-flash-line': { backgroundColor: dark ? 'rgba(255,196,0,0.16)' : 'rgba(255,196,0,0.28)', transition: 'background-color 600ms ease' },
     '.cm-diag-line': { backgroundColor: dark ? 'rgba(255,138,128,0.10)' : 'rgba(179,38,30,0.07)' },
   }, { dark });
@@ -208,19 +222,46 @@ function inMath(before) {
   return inline || display;
 }
 
+
+/** Texto pegado tal cual, salvo saltos de línea raros (CRLF, U+2028) y la línea en blanco "fantasma" que algunas fuentes meten entre cada línea. */
+function cleanPaste(raw) {
+  const lines = [];
+  let cur = '';
+  for (let i = 0; i < raw.length; i++) {
+    const c = raw[i];
+    if (c === '\r' || c === ' ' || c === ' ' || c === '\n') {
+      if (c === '\r' && raw[i + 1] === '\n') i++;
+      lines.push(cur); cur = '';
+    } else cur += c;
+  }
+  lines.push(cur);
+  // A, "", B, "", C…: todas las líneas intermedias vacías -> eran saltos duplicados
+  const body = lines[lines.length - 1] === '' ? lines.slice(0, -1) : lines;
+  if (body.length >= 3 && body.every((l, i) => (i % 2 === 1 ? l.trim() === '' : l.trim() !== ''))) {
+    const kept = body.filter((_, i) => i % 2 === 0);
+    return kept.join('\n') + (lines.length !== body.length ? '\n' : '');
+  }
+  return lines.join('\n');
+}
+
 // ---------------------------------------------------------------- vista
 
-export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPdf, onDefinition, onContextMenu, getProjectData, dark = false, fontSize = 14, wrap = true }) {
+export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPdf, onDefinition, onContextMenu, getProjectData, onScroll, dark = false, fontSize = 14, wrap = true, smart = false }) {
   const themeC = new Compartment();
   const hlC = new Compartment();
   const wrapC = new Compartment();
   const langC = new Compartment();
   const roC = new Compartment();
-  const cfg = { dark, fontSize, wrap };
+  const smartC = new Compartment();
+  const cfg = { dark, fontSize, wrap, smart };
+  // ayudas de escritura: sangría al teclear, cierre automático de llaves y sangría al dar Enter
+  const smartExt = (on) => on
+    ? [indentOnInput(), closeBrackets(), keymap.of(closeBracketsKeymap)]
+    : [Prec.high(keymap.of([{ key: 'Enter', run: insertNewlineKeepIndent }]))];
 
   const shared = () => [
     lineNumbers(), highlightActiveLineGutter(), highlightSpecialChars(), history(), foldGutter({ openText: '▾', closedText: '▸' }),
-    drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), indentOnInput(), bracketMatching(), closeBrackets(),
+    drawSelection(), dropCursor(), EditorState.allowMultipleSelections.of(true), bracketMatching(), smartC.of(smartExt(cfg.smart)),
     autocompletion({ override: [latexCompletions(getProjectData)], icons: false, activateOnTyping: true }),
     // al abrir la llave de \includegraphics{, \input{, \ref{, \cite{… se ofrecen enseguida las opciones
     EditorView.inputHandler.of((v, from, _to, text) => {
@@ -233,7 +274,7 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
     }),
     rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
     indentUnit.of('  '),
-    flashField,
+    flashField, sectionField,
     keymap.of([
       { key: 'Mod-s', preventDefault: true, run: () => { onSave?.(); return true; } },
       { key: 'Mod-Enter', preventDefault: true, run: () => { onCompile?.(); return true; } },
@@ -241,7 +282,7 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
       { key: 'Mod-Alt-ArrowRight', run: () => { onSyncToPdf?.(); return true; } },
       { key: 'Mod-b', run: wrapWith('\\textbf{', '}') },
       { key: 'Mod-i', run: wrapWith('\\textit{', '}') },
-      ...closeBracketsKeymap, ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab,
+      ...defaultKeymap, ...searchKeymap, ...historyKeymap, ...foldKeymap, ...completionKeymap, indentWithTab,
     ]),
     themeC.of(baseTheme(dark, fontSize)),
     hlC.of(syntaxHighlighting(dark ? darkHL : lightHL)),
@@ -249,6 +290,15 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
     roC.of(EditorState.readOnly.of(false)),
     EditorView.updateListener.of((u) => { if (u.docChanged) onChange?.(u); if (u.docChanged || u.selectionSet) onCursor?.(); }),
     EditorView.domEventHandlers({
+      // Pegar siempre literal: exactamente el texto copiado, sin sangrías ni cambios
+      paste: (e, v) => {
+        const raw = e.clipboardData?.getData('text/plain');
+        if (!raw) return false;
+        e.preventDefault();
+        const text = cleanPaste(raw);
+        v.dispatch(v.state.changeByRange((r) => ({ changes: { from: r.from, to: r.to, insert: text }, range: EditorSelection.cursor(r.from + text.length) })), { scrollIntoView: true, userEvent: 'input.paste' });
+        return true;
+      },
       // Ctrl + clic: ir a la definición (\ref -> \label, \cite -> .bib, \input -> archivo)
       mousedown: (e, v) => {
         if (!(e.ctrlKey || e.metaKey) || e.button !== 0) return false;
@@ -268,6 +318,7 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
   ];
 
   const view = new EditorView({ state: EditorState.create({ doc: '', extensions: [shared(), langC.of([])] }) });
+  view.scrollDOM.addEventListener('scroll', () => onScroll?.(), { passive: true });
   const states = new Map(); // path -> EditorState (conserva deshacer/rehacer por archivo)
   let currentPath = null;
 
@@ -291,7 +342,7 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
       if (!st) st = EditorState.create({ doc: text ?? '', extensions: [shared(), langC.of(languageFor(path))] });
       view.setState(st);
       // los estados guardados pueden tener otro tema/ajuste: aplicar los actuales
-      view.dispatch({ effects: [themeC.reconfigure(baseTheme(cfg.dark, cfg.fontSize)), hlC.reconfigure(syntaxHighlighting(cfg.dark ? darkHL : lightHL)), wrapC.reconfigure(cfg.wrap ? EditorView.lineWrapping : [])] });
+      view.dispatch({ effects: [themeC.reconfigure(baseTheme(cfg.dark, cfg.fontSize)), hlC.reconfigure(syntaxHighlighting(cfg.dark ? darkHL : lightHL)), wrapC.reconfigure(cfg.wrap ? EditorView.lineWrapping : []), smartC.reconfigure(smartExt(cfg.smart))] });
       currentPath = path;
       view.focus();
     },
@@ -324,10 +375,10 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
       clearTimeout(this._flashT);
       this._flashT = setTimeout(() => view.dispatch({ effects: flashEffect.of(Decoration.none) }), 1600);
     },
-    goTo(line, column = 0) {
+    goTo(line, column = 0, y = 'center') {
       const l = view.state.doc.line(Math.max(1, Math.min(line, view.state.doc.lines)));
       const pos = Math.min(l.from + column, l.to);
-      view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, { y: 'center' }) });
+      view.dispatch({ selection: { anchor: pos }, effects: EditorView.scrollIntoView(pos, y === 'start' ? { y: 'start', yMargin: 12 } : { y: 'center' }) });
       view.focus();
     },
     cursor() {
@@ -340,6 +391,25 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
       view.dispatch({ effects: [themeC.reconfigure(baseTheme(darkMode, size)), hlC.reconfigure(syntaxHighlighting(darkMode ? darkHL : lightHL))] });
     },
     setWrap(on) { cfg.wrap = on; view.dispatch({ effects: wrapC.reconfigure(on ? EditorView.lineWrapping : []) }); },
+    setSmart(on) { cfg.smart = on; view.dispatch({ effects: smartC.reconfigure(smartExt(on)) }); },
+    /** Línea (1-based) que está arriba del todo en la vista, un poco hacia dentro. */
+    topLine() {
+      const sd = view.scrollDOM;
+      if (sd.scrollHeight > sd.clientHeight + 10 && sd.scrollTop + sd.clientHeight >= sd.scrollHeight - 3) return view.state.doc.lines;
+      const b = view.lineBlockAtHeight(sd.scrollTop + 24 - view.documentPadding.top);
+      return view.state.doc.lineAt(Math.min(b.from, view.state.doc.length)).number;
+    },
+    /** Sombrea las líneas de la sección actual (from..to, 1-based) o la quita con null. */
+    setSection(fromLine, toLine) {
+      const doc = view.state.doc;
+      let deco = Decoration.none;
+      if (fromLine) {
+        const marks = [];
+        for (let n = Math.max(1, fromLine); n <= Math.min(doc.lines, toLine); n++) marks.push(sectionMark.range(doc.line(n).from));
+        deco = Decoration.set(marks);
+      }
+      view.dispatch({ effects: sectionEffect.of(deco) });
+    },
     focus() { view.focus(); },
     /**
      * Escribe un símbolo o plantilla en el cursor. ‸ marca dónde queda el cursor; la selección,

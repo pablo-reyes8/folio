@@ -11,6 +11,7 @@ const DEFAULTS = {
   defaultCompiler: 'auto',  // auto | pdflatex | xelatex | lualatex
   autoCompile: false,       // compilar al dejar de escribir
   wrapLines: true,
+  smartEditing: false,
   autoThumbnails: true,     // generar miniaturas en segundo plano
   autoInstallPackages: true, // MiKTeX: instalar solos los paquetes que falten
   distro: null,             // caché de la detección de LaTeX (MiKTeX tarda en contestar)

@@ -100,10 +100,11 @@ export function createProjectView(app, projectId) {
   // ------------------------------------------------------------ editor + visores
 
   const editor = createEditor({
-    dark: app.isDark(), fontSize: S.editorFontSize, wrap: S.wrapLines,
+    dark: app.isDark(), fontSize: S.editorFontSize, wrap: S.wrapLines, smart: !!S.smartEditing,
     getProjectData: () => st.data,
     onChange: () => onEdit(),
-    onCursor: () => outlineCursorSoon(),
+    onCursor: () => { outline.follow = 'cursor'; outlineCursorSoon(); },
+    onScroll: () => { if (Date.now() < outline.hold) return; outline.follow = 'scroll'; outlineCursorSoon(); },
     onSave: () => compile(),
     onCompile: () => compile(),
     onSyncToPdf: () => syncToPdf(),
@@ -377,7 +378,7 @@ export function createProjectView(app, projectId) {
   // frames de beamer) del archivo abierto. Clic para ir; se resalta la sección del cursor.
   // El borde superior se arrastra para cambiar la altura y el título lo pliega.
 
-  const outline = { items: [], open: localStorage.getItem('folio.outlineOpen') !== '0', height: +localStorage.getItem('folio.outlineHeight') || 200 };
+  const outline = { items: [], open: localStorage.getItem('folio.outlineOpen') !== '0', height: +localStorage.getItem('folio.outlineHeight') || 200, follow: 'cursor', hold: 0 };
   const outlineList = h('div.outline-list');
   const outlineGrip = h('div.outline-grip', { title: 'Arrastra para cambiar la altura' });
   const outlineHead = h('button.outline-head', { onclick: () => { outline.open = !outline.open; localStorage.setItem('folio.outlineOpen', outline.open ? '1' : '0'); applyOutlineSize(); } });
@@ -457,28 +458,38 @@ export function createProjectView(app, projectId) {
     const isTex = tab && /\.(tex|ltx)$/i.test(tab.path);
     const text = isTex ? texOf(tab.path) : null;
     outline.items = text ? parseOutline(text) : [];
+    outline.shown = null;
     applyOutlineSize();
     clear(outlineList);
-    if (!isTex) { outlineList.append(h('div.outline-empty', 'Abre un archivo .tex para ver sus secciones.')); return; }
+    if (!isTex) { outlineList.append(h('div.outline-empty', 'Abre un archivo .tex para ver sus secciones.')); editor.path === st.active && editor.setSection(null); return; }
     if (!outline.items.length) { outlineList.append(h('div.outline-empty', 'Este archivo no tiene secciones.')); return; }
     // sangría por el rango entre los niveles que aparecen (\part + \section no deja un hueco)
     const levels = [...new Set(outline.items.map((x) => x.level))].sort((a, b) => a - b);
     for (const it of outline.items) {
       outlineList.append(h(`button.outline-item.lv${Math.min(4, levels.indexOf(it.level))}${it.kind === 'frame' ? '.frame' : ''}`, {
         title: `${it.title} · línea ${it.line}`,
-        onclick: () => { if (st.active !== tab.path) return; editor.goTo(it.line); editor.flash(it.line); },
+        onclick: () => { if (st.active !== tab.path) return; outline.hold = Date.now() + 700; outline.follow = 'cursor'; editor.goTo(it.line, 0, 'start'); outlineCursorSoon(); },
       }, h('span', it.title)));
     }
     outlineCursor();
   }
   function outlineCursor() {
-    if (!outline.items.length || !outline.open || editor.path !== st.active) return;
-    const line = editor.cursor().line;
+    if (editor.path !== st.active) return;
+    if (!outline.items.length) { editor.setSection(null); return; }
+    // la sección activa sigue al cursor o, si estás desplazándote, a lo que ves arriba en el editor
+    const line = outline.follow === 'scroll' ? editor.topLine() : editor.cursor().line;
     let cur = -1;
     outline.items.forEach((it, i) => { if (it.line <= line) cur = i; });
-    [...outlineList.children].forEach((el, i) => el.classList.toggle('cur', i === cur));
-    const el = outlineList.children[cur];
-    if (el && (el.offsetTop < outlineList.scrollTop || el.offsetTop > outlineList.scrollTop + outlineList.clientHeight - 26)) el.scrollIntoView({ block: 'nearest' });
+    if (outline.open) {
+      [...outlineList.children].forEach((el, i) => el.classList.toggle('cur', i === cur));
+      const el = outlineList.children[cur];
+      if (el && (el.offsetTop < outlineList.scrollTop || el.offsetTop > outlineList.scrollTop + outlineList.clientHeight - 26)) el.scrollIntoView({ block: 'nearest' });
+    }
+    const it = outline.items[cur];
+    if (!it) { editor.setSection(null); return; }
+    const next = outline.items[cur + 1];
+    const key = it.line + ':' + (next ? next.line : 'end');
+    if (key !== outline.shown) { outline.shown = key; editor.setSection(it.line, next ? next.line - 1 : Infinity); }
   }
   let outlineRaf = 0;
   function outlineCursorSoon() { cancelAnimationFrame(outlineRaf); outlineRaf = requestAnimationFrame(outlineCursor); }
@@ -1301,6 +1312,6 @@ export function createProjectView(app, projectId) {
     el: root,
     leave,
     saveAll,
-    applySettings(s) { editor.setTheme(app.isDark(), s.editorFontSize); editor.setWrap(s.wrapLines); },
+    applySettings(s) { editor.setTheme(app.isDark(), s.editorFontSize); editor.setWrap(s.wrapLines); editor.setSmart(!!s.smartEditing); },
   };
 }

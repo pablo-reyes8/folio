@@ -30,7 +30,7 @@ const app = {
   async setSetting(patch) {
     this.state.settings = await api.call('settings:set', patch);
     if ('theme' in patch) applyTheme();
-    if (this.projectView && ('theme' in patch || 'editorFontSize' in patch || 'wrapLines' in patch)) this.projectView.applySettings(this.state.settings);
+    if (this.projectView && ('theme' in patch || 'editorFontSize' in patch || 'wrapLines' in patch || 'smartEditing' in patch)) this.projectView.applySettings(this.state.settings);
     if (patch.autoThumbnails) this.thumbWorker.kick();
     return this.state.settings;
   },
@@ -165,6 +165,7 @@ const app = {
         h('div.set-row', h('div.set-label', 'Apariencia'), segmented([{ value: 'system', label: 'Sistema' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }], s.theme || 'system', (v) => this.setSetting({ theme: v }).then(() => this.organizer?.renderChrome?.()))),
         h('div.set-row', h('div.set-label', 'Tamaño de letra del editor'), font),
         h('div.set-row', h('div.set-label', 'Ajustar líneas largas'), segmented([{ value: true, label: 'Sí' }, { value: false, label: 'No' }], s.wrapLines, (v) => this.setSetting({ wrapLines: v }))),
+        h('div.set-row', h('div.set-label', 'Ayuda de sangría al escribir', h('span.set-sub', 'Sangría automática y cierre de llaves. Pegar siempre es literal')), segmented([{ value: true, label: 'Sí' }, { value: false, label: 'No' }], !!s.smartEditing, (v) => this.setSetting({ smartEditing: v }))),
         h('div.set-row', h('div.set-label', 'Motor por defecto'), segmented([{ value: 'auto', label: 'Automático' }, { value: 'pdflatex', label: 'pdfLaTeX' }, { value: 'xelatex', label: 'XeLaTeX' }, { value: 'lualatex', label: 'LuaLaTeX' }], s.defaultCompiler, (v) => this.setSetting({ defaultCompiler: v }))),
         h('div.set-row', h('div.set-label', 'Compilar al dejar de escribir'), segmented([{ value: true, label: 'Sí' }, { value: false, label: 'No' }], s.autoCompile, (v) => this.setSetting({ autoCompile: v }))),
         h('div.set-row', h('div.set-label', 'Miniaturas automáticas', h('span.set-sub', 'Se generan solas en segundo plano y quedan guardadas')), segmented([{ value: true, label: 'Sí' }, { value: false, label: 'No' }], s.autoThumbnails, (v) => this.setSetting({ autoThumbnails: v }))),
