@@ -206,7 +206,8 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
   display: flex; align-items: center; gap: 9px; width: 100%; height: 31px; padding: 0 10px 0 8px;
   border-radius: 6px; text-align: left; color: var(--ink); font-size: 13px;
 }
-.menu-item:hover, .menu-item:focus-visible { background: var(--tone-1); outline: none; }
+.menu-item:hover, .menu-item:focus-visible { background: color-mix(in srgb, var(--ink) 13%, var(--float)); outline: none; }
+.menu-item:active { background: color-mix(in srgb, var(--ink) 20%, var(--float)); }
 .menu-item:disabled { opacity: 0.4; }
 .menu-item.danger { color: var(--danger); }
 .menu-icon { width: 16px; display: grid; place-items: center; color: var(--ash); }
@@ -880,18 +881,13 @@ button:disabled { cursor: default; }
 .tpl-tags .tag { padding: 0 8px; }
 .tpl-tags .tag { background: var(--tone-1); }
 
-/* ---- onda de pulsación (visible) */
-.press-wave { position: fixed; z-index: 9999; overflow: hidden; pointer-events: none; }
-.press-wave i { position: absolute; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--ink) 34%, transparent) 0%, color-mix(in srgb, var(--ink) 22%, transparent) 55%, transparent 72%); transform: scale(0.1); opacity: 1; animation: press-wave 600ms cubic-bezier(0.2, 0.7, 0.2, 1) forwards; }
-.press-wave.soft i { background: radial-gradient(circle, color-mix(in srgb, var(--ink) 16%, transparent) 0%, color-mix(in srgb, var(--ink) 9%, transparent) 55%, transparent 72%); }
-@keyframes press-wave { 0% { transform: scale(0.1); opacity: 1; } 70% { opacity: 0.8; } 100% { transform: scale(1); opacity: 0; } }
-.press-wave.light i { background: rgba(255, 255, 255, 0.5); }
-.btn:active, .tool:active, .seg:active, .ftab:active, .tab:active, .choice:active, .menu-item:active, .nav:active, .tree-row:active, .tag-side:active, .crumb:active, .side-add:active, .theme-btn:active, .toast-action:active, .icon-btn:active { transform: scale(0.93); }
-.card:active { transform: translateY(0) scale(0.97); }
-.ftile:active { transform: scale(0.96); }
-
 .tpl-gallery { align-items: end; }
 .tpl-gallery.wide { grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
 .tpl-gallery .card-stage { aspect-ratio: auto; }
 .tpl-gallery .page, .tpl-preview .page { width: 100%; }
 .tpl-gallery .page img, .tpl-preview .page img { object-fit: fill; }
+
+/* sin animación al hacer clic: el feedback es solo el sombreado al pasar el mouse */
+.btn:active, .tool:active, .icon-btn:active, .seg:active, .ftab:active, .tab:active, .choice:active, .menu-item:active, .nav:active, .tree-row:active, .tag-side:active, .crumb:active, .side-add:active, .theme-btn:active, .toast-action:active, .tpl-cat:active, .sym-cell:active, .welcome-opt:active, .btn-primary:active, .card:active, .ftile:active { transform: none; }
+.card:active { transform: translateY(-3px); }
+.ftile:active { transform: translateY(-2px); }
