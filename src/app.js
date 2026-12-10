@@ -337,3 +337,26 @@ window.addEventListener('drop', (e) => e.preventDefault());
 })();
 
 window.folioApp = app; // útil para depurar desde la consola (F12)
+
+// Onda de pulsación: al hacer clic en algo pulsable, una onda nace del punto exacto del clic.
+// Va en una capa aparte (recortada al borde del elemento) para no tocar el diseño de nadie.
+const PRESSABLE = '.btn, .tool, .icon-btn, .seg, .ftab, .tab, .crumb, .nav, .tree-row, .tag-side, .side-add, .theme-btn, .choice, .pick-row, .menu-item, .sym-tab, .sym-cell, .toast-action, .tpl-cat, .tpl-card, .card, .ftile, .row:not(.row-head), .frow, .welcome-opt';
+document.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  const t = e.target.closest?.(PRESSABLE);
+  if (!t || t.disabled) return;
+  pulse(t, e, t.matches('.card, .ftile, .tpl-card, .row, .frow'));
+}, true);
+function pulse(t, e, soft) {
+  const r = t.getBoundingClientRect();
+  if (r.width < 4 || r.height < 4) return;
+  const wave = document.createElement('div');
+  wave.className = 'press-wave' + (soft ? ' soft' : '') + (t.matches('.btn-primary') ? ' light' : '');
+  Object.assign(wave.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', borderRadius: getComputedStyle(t).borderRadius });
+  const dot = document.createElement('i');
+  const size = Math.hypot(Math.max(e.clientX - r.left, r.right - e.clientX), Math.max(e.clientY - r.top, r.bottom - e.clientY)) * 2;
+  Object.assign(dot.style, { left: e.clientX - r.left - size / 2 + 'px', top: e.clientY - r.top - size / 2 + 'px', width: size + 'px', height: size + 'px' });
+  wave.append(dot);
+  document.body.append(wave);
+  setTimeout(() => wave.remove(), 650);
+}

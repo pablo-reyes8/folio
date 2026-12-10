@@ -241,10 +241,14 @@ handle('templates:importZip', async () => {
   return templates.importZip(r.filePaths[0], importer);
 });
 handle('templates:remove', (id) => templates.remove(id));
+function touchNow(file) {
+  try { const now = new Date(); fs.utimesSync(file, now, now); } catch {}
+}
 handle('ws:exportProject', async (rel) => {
   const r = await dialog.showSaveDialog(win, { title: 'Exportar proyecto como .zip', defaultPath: path.basename(rel) + '.zip', filters: [{ name: 'Zip', extensions: ['zip'] }] });
   if (r.canceled || !r.filePath) return null;
   importer.zipProject(ws.abs(rel), r.filePath);
+  touchNow(r.filePath);
   shell.showItemInFolder(r.filePath);
   return r.filePath;
 });
@@ -254,6 +258,7 @@ handle('ws:exportBackup', async () => {
   const stamp = new Date().toISOString().slice(0, 10);
   const out = path.join(r.filePaths[0], `Backup Folio ${stamp} (zips para Overleaf)`);
   const res = importer.exportBackup(out, (rel, n, total) => win?.webContents.send('import:progress', `${n}/${total} ${rel}`));
+  try { for (const f of fs.readdirSync(out)) touchNow(path.join(out, f)); touchNow(out); } catch {}
   shell.openPath(out);
   return res;
 });
@@ -448,6 +453,7 @@ handle('compile:savePdf', async (id, file) => {
   const r = await dialog.showSaveDialog(win, { title: 'Guardar PDF', defaultPath: (isMain ? p.name : path.basename(main).replace(/\.\w+$/, '')) + '.pdf', filters: [{ name: 'PDF', extensions: ['pdf'] }] });
   if (r.canceled || !r.filePath) return null;
   fs.copyFileSync(f, r.filePath);
+  touchNow(r.filePath); // lo descargado lleva la fecha de hoy, no la de la última edición
   return r.filePath;
 });
 handle('synctex:fromCode', (id, file, line, column, target) => {

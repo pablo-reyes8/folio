@@ -468,6 +468,7 @@ export function createOrganizer(app) {
   function tplPage(t) {
     const landscape = t.thumb && t.thumb.w > t.thumb.h;
     const el = h(`div.page${landscape ? '.landscape' : ''}`);
+    if (t.thumb?.w && t.thumb?.h) el.style.aspectRatio = `${t.thumb.w} / ${t.thumb.h}`;
     if (t.thumb) el.append(h('img', { src: tplUrl(t), alt: '', draggable: false, loading: 'lazy' }));
     else el.append(h('div.cover', h('div.cover-title', t.name), h('div.cover-lines', Array.from({ length: 9 }, (_, i) => h('i', { style: { width: (i % 4 === 3 ? 62 : 100) + '%' } })))));
     return el;
@@ -484,34 +485,35 @@ export function createOrganizer(app) {
     const match = (t) => !q || [t.name, t.description, ...(t.tags || []), catLabel(t.category)].join(' ').toLowerCase().includes(q);
 
     const gridEl = h('div.tpl-body');
+    const countEl = h('span.tpl-count');
     const drawGrid = () => {
       clear(gridEl);
       const shown = templates.filter((t) => match(t) && (tpl.cat === 'all' || t.category === tpl.cat));
+      countEl.textContent = plural(shown.length, 'plantilla', 'plantillas');
       if (!shown.length) { gridEl.append(h('div.empty', h('p.empty-title', q ? 'Ninguna plantilla coincide' : 'Aquí no hay plantillas todavía'), tpl.cat === 'mias' ? h('p.empty-text', 'Guarda un proyecto con clic derecho → “Guardar como plantilla”, o importa un .zip.') : null)); return; }
       const groups = tpl.cat === 'all' ? [...categories.map((c) => c.id), 'mias'] : [tpl.cat];
       for (const g of groups) {
         const items = shown.filter((t) => t.category === g);
         if (!items.length) continue;
-        gridEl.append(h('section.section',
-          tpl.cat === 'all' ? h('h2.section-title', catLabel(g)) : null,
-          h('div.gallery.tpl-gallery', items.map(tplCard))));
+        gridEl.append(h('section.tpl-group',
+          tpl.cat === 'all' ? h('h2.tpl-group-title', catLabel(g), h('span', String(items.length))) : null,
+          h(`div.tpl-gallery${items.every((t) => t.thumb && t.thumb.w > t.thumb.h) ? '.wide' : ''}`, items.map(tplCard))));
       }
     };
-    const tabsEl = h('div.ftabs');
-    const drawTabs = () => {
-      clear(tabsEl);
-      for (const t of tabs) tabsEl.append(h(`button.ftab${tpl.cat === t.id ? '.on' : ''}`, { onclick: () => { tpl.cat = t.id; localStorage.setItem('folio.tplCat', t.id); drawTabs(); drawGrid(); } }, t.label, h('span.ftab-n', String(t.n))));
+    const railEl = h('nav.tpl-rail');
+    const drawRail = () => {
+      clear(railEl);
+      const item = (t) => h(`button.tpl-cat${tpl.cat === t.id ? '.on' : ''}`, { onclick: () => { tpl.cat = t.id; localStorage.setItem('folio.tplCat', t.id); drawRail(); drawGrid(); scrollEl.scrollTo({ top: 0 }); } }, h('span', t.label), h('em', String(t.n)));
+      railEl.append(item(tabs[0]), h('div.tpl-rail-sep'), ...tabs.slice(1).map(item));
     };
-    const input = h('input.search-input', { type: 'search', placeholder: 'Buscar plantillas: póster, IEEE, tesis…', value: tpl.q, spellcheck: false, oninput: debounce((e) => { tpl.q = e.target.value; drawGrid(); }, 100) });
+    const input = h('input.search-input', { type: 'search', placeholder: 'Buscar: póster, IEEE, tesis…', value: tpl.q, spellcheck: false, oninput: debounce((e) => { tpl.q = e.target.value; drawGrid(); }, 100) });
     scrollEl = h('div.org-scroll');
     main.append(
-      h('header.org-head',
+      h('header.org-head.tpl-head',
         h('div.titlebar-drag'),
         h('div.crumbs'),
-        h('h1.display', 'Plantillas'),
-        h('p.head-desc.plain', 'Empieza con la estructura lista: eliges, personalizas lo básico y se crea el proyecto donde quieras.'),
-        h('div.head-row',
-          h('div.head-sub', tabsEl),
+        h('div.tpl-head-row',
+          h('div', h('h1.display.tpl-display', 'Plantillas'), h('p.head-desc.plain', 'Elige una base, personaliza lo básico y se crea el proyecto donde quieras.')),
           h('div.head-tools',
             h('label.search', icon('search'), input),
             h('button.btn', { onclick: importTemplateZip }, icon('upload'), h('span', 'Importar .zip')),
@@ -520,8 +522,8 @@ export function createOrganizer(app) {
       ),
       scrollEl,
     );
-    scrollEl.append(gridEl);
-    drawTabs(); drawGrid();
+    scrollEl.append(h('div.tpl-layout', railEl, h('div.tpl-main', countEl, gridEl)));
+    drawRail(); drawGrid();
   }
 
   function tplCard(t) {
@@ -541,7 +543,7 @@ export function createOrganizer(app) {
       h('div.card-stage', tplPage(t)),
       h('div.card-info',
         h('div.card-name', h('span', t.name)),
-        h('div.card-meta', t.source === 'user' ? 'Mía' : plural(t.files, 'archivo', 'archivos')),
+        h('div.card-meta', t.source === 'user' ? 'Mía' : ((t.tags || []).slice(0, 2).join(' · ') || catLabel(t.category))),
       ),
     );
     return card;
