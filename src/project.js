@@ -458,10 +458,9 @@ export function createProjectView(app, projectId) {
     const isTex = tab && /\.(tex|ltx)$/i.test(tab.path);
     const text = isTex ? texOf(tab.path) : null;
     outline.items = text ? parseOutline(text) : [];
-    outline.shown = null;
     applyOutlineSize();
     clear(outlineList);
-    if (!isTex) { outlineList.append(h('div.outline-empty', 'Abre un archivo .tex para ver sus secciones.')); editor.path === st.active && editor.setSection(null); return; }
+    if (!isTex) { outlineList.append(h('div.outline-empty', 'Abre un archivo .tex para ver sus secciones.')); return; }
     if (!outline.items.length) { outlineList.append(h('div.outline-empty', 'Este archivo no tiene secciones.')); return; }
     // sangría por el rango entre los niveles que aparecen (\part + \section no deja un hueco)
     const levels = [...new Set(outline.items.map((x) => x.level))].sort((a, b) => a - b);
@@ -475,7 +474,7 @@ export function createProjectView(app, projectId) {
   }
   function outlineCursor() {
     if (editor.path !== st.active) return;
-    if (!outline.items.length) { editor.setSection(null); return; }
+    if (!outline.items.length) return;
     // la sección activa sigue al cursor o, si estás desplazándote, a lo que ves arriba en el editor
     const line = outline.follow === 'scroll' ? editor.topLine() : editor.cursor().line;
     let cur = -1;
@@ -485,11 +484,6 @@ export function createProjectView(app, projectId) {
       const el = outlineList.children[cur];
       if (el && (el.offsetTop < outlineList.scrollTop || el.offsetTop > outlineList.scrollTop + outlineList.clientHeight - 26)) el.scrollIntoView({ block: 'nearest' });
     }
-    const it = outline.items[cur];
-    if (!it) { editor.setSection(null); return; }
-    const next = outline.items[cur + 1];
-    const key = it.line + ':' + (next ? next.line : 'end');
-    if (key !== outline.shown) { outline.shown = key; editor.setSection(it.line, next ? next.line - 1 : Infinity); }
   }
   let outlineRaf = 0;
   function outlineCursorSoon() { cancelAnimationFrame(outlineRaf); outlineRaf = requestAnimationFrame(outlineCursor); }

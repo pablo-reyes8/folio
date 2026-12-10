@@ -15,19 +15,6 @@ import { json } from '@codemirror/legacy-modes/mode/javascript';
 import { r } from '@codemirror/legacy-modes/mode/r';
 import { tags as t } from '@lezer/highlight';
 
-// Sección en la que estás (se sombrea suave mientras bajas por el documento)
-const sectionEffect = StateEffect.define();
-const sectionMark = Decoration.line({ class: 'cm-section-line' });
-const sectionField = StateField.define({
-  create: () => Decoration.none,
-  update(deco, tr) {
-    deco = deco.map(tr.changes);
-    for (const e of tr.effects) if (e.is(sectionEffect)) deco = e.value;
-    return deco;
-  },
-  provide: (f) => EditorView.decorations.from(f),
-});
-
 // Resaltado temporal de líneas (al saltar desde el PDF con SyncTeX)
 const flashEffect = StateEffect.define();
 const flashMark = Decoration.line({ class: 'cm-flash-line' });
@@ -115,7 +102,6 @@ function baseTheme(dark, fontSize) {
     '.cm-search [name=close]': { fontSize: '18px', color: 'var(--ash)', padding: '0 6px' },
     '.cm-searchMatch': { backgroundColor: dark ? 'rgba(224,178,122,0.25)' : 'rgba(255,196,0,0.28)' },
     '.cm-searchMatch-selected': { backgroundColor: dark ? 'rgba(224,178,122,0.5)' : 'rgba(255,170,0,0.5)' },
-    '.cm-section-line': { backgroundColor: dark ? 'rgba(110,140,255,0.085)' : 'rgba(60,90,220,0.07)', boxShadow: dark ? 'inset 3px 0 0 rgba(130,160,255,0.55)' : 'inset 3px 0 0 rgba(60,90,220,0.45)' },
     '.cm-flash-line': { backgroundColor: dark ? 'rgba(255,196,0,0.16)' : 'rgba(255,196,0,0.28)', transition: 'background-color 600ms ease' },
     '.cm-diag-line': { backgroundColor: dark ? 'rgba(255,138,128,0.10)' : 'rgba(179,38,30,0.07)' },
   }, { dark });
@@ -274,7 +260,7 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
     }),
     rectangularSelection(), crosshairCursor(), highlightActiveLine(), highlightSelectionMatches(), search({ top: true }),
     indentUnit.of('  '),
-    flashField, sectionField,
+    flashField,
     keymap.of([
       { key: 'Mod-s', preventDefault: true, run: () => { onSave?.(); return true; } },
       { key: 'Mod-Enter', preventDefault: true, run: () => { onCompile?.(); return true; } },
@@ -398,17 +384,6 @@ export function createEditor({ onChange, onCursor, onSave, onCompile, onSyncToPd
       if (sd.scrollHeight > sd.clientHeight + 10 && sd.scrollTop + sd.clientHeight >= sd.scrollHeight - 3) return view.state.doc.lines;
       const b = view.lineBlockAtHeight(sd.scrollTop + 24 - view.documentPadding.top);
       return view.state.doc.lineAt(Math.min(b.from, view.state.doc.length)).number;
-    },
-    /** Sombrea las líneas de la sección actual (from..to, 1-based) o la quita con null. */
-    setSection(fromLine, toLine) {
-      const doc = view.state.doc;
-      let deco = Decoration.none;
-      if (fromLine) {
-        const marks = [];
-        for (let n = Math.max(1, fromLine); n <= Math.min(doc.lines, toLine); n++) marks.push(sectionMark.range(doc.line(n).from));
-        deco = Decoration.set(marks);
-      }
-      view.dispatch({ effects: sectionEffect.of(deco) });
     },
     focus() { view.focus(); },
     /**
