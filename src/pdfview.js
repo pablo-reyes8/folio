@@ -293,8 +293,9 @@ export function createPdfView({ onDoubleClick, onState } = {}) {
 
 /**
  * Modo presentación: una página a la vez, a pantalla completa, con enlaces y teclado.
- * Flechas / espacio / Av Pág / clic: avanzar · Re Pág / retroceso: volver · Inicio / Fin
- * B / W: pantalla negra / blanca · Esc: salir.
+ * Solo el teclado cambia de página (el clic no): flechas / espacio / Av Pág / Enter: avanzar ·
+ * Re Pág / retroceso: volver · Inicio / Fin · B / W: pantalla negra / blanca · Esc: salir.
+ * El texto se puede sombrear y copiar con el mouse, igual que en el visor.
  */
 export async function createPresenter(url, { startPage = 1, onClose, setFullScreen } = {}) {
   const res = await fetch(url, { cache: 'no-store' });
@@ -333,7 +334,18 @@ export async function createPresenter(url, { startPage = 1, onClose, setFullScre
       const [x1, y1, x2, y2] = rectToViewport(cssVp, a.rect);
       links.push({ x: x1, y: y1, w: x2 - x1, h: y2 - y1, url: a.url, dest: a.dest });
     }
-    const entry = { canvas, links, w: base.width * scale, h: base.height * scale };
+    // capa de texto: permite sombrear y copiar con el mouse
+    const textDiv = h('div.textLayer');
+    textDiv.style.setProperty('--total-scale-factor', String(scale));
+    try {
+      await new pdfjs.TextLayer({ textContentSource: p.streamTextContent(), container: textDiv, viewport: cssVp }).render();
+      textDiv.append(h('div.endOfContent'));
+      textDiv.addEventListener('pointerdown', () => {
+        textDiv.classList.add('selecting');
+        window.addEventListener('pointerup', () => textDiv.classList.remove('selecting'), { once: true });
+      });
+    } catch { /* página sin texto */ }
+    const entry = { canvas, textDiv, links, w: base.width * scale, h: base.height * scale };
     cache.set(key, entry);
     if (cache.size > 8) cache.delete(cache.keys().next().value);
     return entry;
@@ -345,7 +357,8 @@ export async function createPresenter(url, { startPage = 1, onClose, setFullScre
     const token = ++showToken;
     const e = await renderPageAt(page);
     if (token !== showToken) return;
-    const frame = h('div.present-page', { style: { width: e.w + 'px', height: e.h + 'px' } }, e.canvas);
+    const frame = h('div.present-page', { style: { width: e.w + 'px', height: e.h + 'px' } }, e.canvas, e.textDiv);
+    getSelection()?.removeAllRanges();
     for (const l of e.links) {
       const a = h('a.present-link', { style: { left: l.x + 'px', top: l.y + 'px', width: l.w + 'px', height: l.h + 'px' }, title: l.url || '' });
       a.addEventListener('click', async (ev) => {
@@ -388,13 +401,10 @@ export async function createPresenter(url, { startPage = 1, onClose, setFullScre
     else if (k === 'b' || k === 'B' || k === '.') setBlank('black');
     else if (k === 'w' || k === 'W') setBlank('white');
   };
-  const onWheel = (e) => { if (Math.abs(e.deltaY) > 20) show(page + (e.deltaY > 0 ? 1 : -1)); };
   const onResize = () => { clearTimeout(onResize.t); onResize.t = setTimeout(() => show(page), 150); };
   root.addEventListener('keydown', onKey);
-  root.addEventListener('wheel', onWheel, { passive: true });
   root.addEventListener('mousemove', pokeHud);
-  root.addEventListener('click', (e) => { if (!e.target.closest('.present-link')) show(page + 1); });
-  root.addEventListener('contextmenu', (e) => { e.preventDefault(); show(page - 1); });
+  root.addEventListener('contextmenu', (e) => e.preventDefault());
   window.addEventListener('resize', onResize);
 
   function close() {
