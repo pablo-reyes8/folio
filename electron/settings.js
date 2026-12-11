@@ -12,6 +12,7 @@ const DEFAULTS = {
   autoCompile: false,       // compilar al dejar de escribir
   wrapLines: true,
   smartEditing: false,
+  restoreTabs: false,       // al volver a un proyecto, reabrir las pestañas y carpetas de la última vez (apagado: solo el principal)
   autoThumbnails: true,     // generar miniaturas en segundo plano
   autoInstallPackages: true, // MiKTeX: instalar solos los paquetes que falten
   distro: null,             // caché de la detección de LaTeX (MiKTeX tarda en contestar)

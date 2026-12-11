@@ -27,7 +27,8 @@ export function createProjectView(app, projectId) {
   const st = {
     project: null,
     files: [],
-    expanded: new Set(JSON.parse(localStorage.getItem(lsKey('expanded')) || '[]')),
+    // Lo último que tenías abierto se sigue guardando siempre (no se borra nada); solo se reabre si el ajuste "Recordar" está activo.
+    expanded: new Set(S.restoreTabs ? JSON.parse(localStorage.getItem(lsKey('expanded')) || '[]') : []),
     tabs: [],            // { path, kind, dirty, savedText }
     active: null,
     compiling: false,
@@ -191,7 +192,7 @@ export function createProjectView(app, projectId) {
       render();
       api.call('project:watch', projectId);
       // abrir el archivo principal y el último PDF
-      const lastTabs = JSON.parse(localStorage.getItem(lsKey('tabs')) || 'null');
+      const lastTabs = S.restoreTabs ? JSON.parse(localStorage.getItem(lsKey('tabs')) || 'null') : null;
       const toOpen = (lastTabs?.tabs || []).filter((t) => st.files.some((f) => f.path === t));
       if (toOpen.length) { for (const t of toOpen) await openFile(t, { background: true }); await openFile(lastTabs.active && toOpen.includes(lastTabs.active) ? lastTabs.active : toOpen[0]); }
       else if (p.mainFile) await openFile(p.mainFile);
