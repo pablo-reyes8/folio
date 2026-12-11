@@ -263,6 +263,56 @@ handle('ws:exportBackup', async () => {
   return res;
 });
 
+// ---- descargar: a la carpeta Descargas y con la fecha de HOY (no la de la última edición del archivo)
+function downloadTarget(name, isDir) {
+  const dir = app.getPath('downloads');
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, fs.existsSync(path.join(dir, name)) ? copyName(dir, name, isDir) : name);
+}
+function touchTree(p) {
+  touchNow(p);
+  try { if (fs.statSync(p).isDirectory()) for (const e of fs.readdirSync(p)) touchTree(path.join(p, e)); } catch {}
+}
+/** Proyectos (un .zip cada uno) y carpetas del organizador (una carpeta con un .zip por proyecto). */
+handle('ws:download', (rels) => {
+  const { projects } = ws.scan();
+  const outs = [];
+  for (const rel of rels) {
+    const abs = ws.abs(rel);
+    const isProject = projects.some((p) => p.rel === rel);
+    const out = downloadTarget(path.basename(rel) + (isProject ? '.zip' : ''), !isProject);
+    if (isProject) importer.zipProject(abs, out);
+    else importer.exportBackup(out, null, rel);
+    touchTree(out);
+    outs.push(out);
+  }
+  return { paths: outs, folder: app.getPath('downloads') };
+});
+/** Archivos y carpetas elegidos dentro de un proyecto: uno solo se copia tal cual; varios o una carpeta van en un .zip. */
+handle('project:download', (id, rels) => {
+  const p = project(id);
+  const dir = projectDir(id);
+  const items = rels.map((r) => ({ rel: r, abs: ws.inProject(dir, r) })).filter((x) => fs.existsSync(x.abs));
+  if (!items.length) throw new Error('No hay nada que descargar');
+  let out;
+  if (items.length === 1 && fs.statSync(items[0].abs).isFile()) {
+    out = downloadTarget(path.basename(items[0].abs), false);
+    fs.copyFileSync(items[0].abs, out);
+  } else {
+    const name = items.length === 1 ? path.basename(items[0].abs) : `${p.name} (${items.length} elementos)`;
+    out = downloadTarget(name + '.zip', false);
+    importer.zipEntries(items.map((x) => ({ abs: x.abs, name: path.basename(x.abs) })), out);
+  }
+  touchNow(out);
+  return { paths: [out], folder: app.getPath('downloads'), count: items.length };
+});
+handle('app:showFile', (file) => {
+  const f = path.resolve(String(file));
+  if (!f.startsWith(path.resolve(app.getPath('downloads')) + path.sep)) throw new Error('Solo se pueden mostrar archivos de Descargas');
+  shell.showItemInFolder(f);
+});
+handle('project:ensureMain', (id) => ws.ensureMainFile(project(id).rel));
+
 // archivos de un proyecto
 handle('project:open', (id) => {
   const p = project(id);
@@ -309,7 +359,9 @@ handle('project:rename', (id, from, to) => {
   fs.mkdirSync(path.dirname(b), { recursive: true });
   fs.renameSync(a, b);
   const p = project(id);
-  if (p.meta.mainFile === from) ws.updateProjectMeta(p.rel, { mainFile: to });
+  // si se movió el archivo principal, o la carpeta que lo contiene, el principal sigue siendo el mismo archivo
+  const main = ws.projectMeta(dir).mainFile;
+  if (main === from || (main && main.startsWith(from + '/'))) ws.updateProjectMeta(p.rel, { mainFile: to + main.slice(from.length) });
 });
 handle('project:delete', async (id, rel) => { await shell.trashItem(ws.inProject(projectDir(id), rel)); });
 // ---- subir archivos y carpetas: primero se planifica (para avisar de lo que ya existe) y luego se copia

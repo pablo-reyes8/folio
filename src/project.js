@@ -42,6 +42,9 @@ export function createProjectView(app, projectId) {
     rawOutput: '',
     pdfInfo: { zoom: 1, page: 1, pages: 0 },
     selectedPath: null,
+    sel: new Set(),      // selección múltiple del árbol (Ctrl / Mayús + clic); solo vale si incluye selectedPath
+    anchor: null,        // desde dónde se extiende la selección con Mayús
+    visible: [],         // rutas en el orden en que se ven en el árbol
     data: { labels: [], citations: [], images: [], texFiles: [], bibFiles: [] },
     saving: 0,
     disposed: false,
@@ -496,24 +499,57 @@ export function createProjectView(app, projectId) {
     return f?.type === 'dir' ? sel : dirname(sel);
   }
 
+  // Selección como en el Explorador de Windows: clic = uno, Ctrl+clic = sumar o quitar,
+  // Mayús+clic = rango, Ctrl+A = todo; arrastrar, descargar o eliminar actúan sobre toda la selección.
+  const selSet = () => (st.sel.has(st.selectedPath) ? st.sel : new Set(st.selectedPath ? [st.selectedPath] : []));
+  function pickOnly(path) { st.sel = new Set([path]); st.selectedPath = path; st.anchor = path; }
+  function pickToggle(path) {
+    const cur = new Set(selSet());
+    if (cur.has(path)) cur.delete(path); else cur.add(path);
+    st.sel = cur;
+    st.selectedPath = cur.has(path) ? path : [...cur].pop() || null;
+    st.anchor = path;
+  }
+  function pickRange(to) {
+    const from = st.visible.includes(st.anchor) ? st.anchor : st.selectedPath;
+    const a = st.visible.indexOf(from), b = st.visible.indexOf(to);
+    if (a < 0 || b < 0) { pickOnly(to); return; }
+    st.sel = new Set(st.visible.slice(Math.min(a, b), Math.max(a, b) + 1));
+    st.selectedPath = to;
+  }
+  /** Quita de una lista las rutas que ya van dentro de una carpeta de la misma lista. */
+  const topPaths = (paths) => paths.filter((p) => !paths.some((q) => q !== p && p.startsWith(q + '/')));
+
   function renderTree() {
     clear(treeEl);
     const tree = buildTree();
     const main = st.project?.mainFile;
+    const picked = selSet();
+    st.visible = [];
     const draw = (node, depth) => {
       for (const n of node.children) {
         const isDir = n.type === 'dir';
         const open = st.expanded.has(n.path);
         const tab = st.tabs.find((t) => t.path === n.path);
-        const row = h(`div.frow${st.selectedPath === n.path ? '.sel' : ''}${st.active === n.path ? '.active' : ''}${n.path === main ? '.main' : ''}${st.fresh?.has(n.path) || [...(st.fresh || [])].some((t) => n.path.startsWith(t + '/')) ? '.fresh' : ''}`, {
+        st.visible.push(n.path);
+        const row = h(`div.frow${picked.has(n.path) ? '.sel' : ''}${st.active === n.path ? '.active' : ''}${n.path === main ? '.main' : ''}${st.fresh?.has(n.path) || [...(st.fresh || [])].some((t) => n.path.startsWith(t + '/')) ? '.fresh' : ''}`, {
           style: { paddingLeft: 10 + depth * 14 + 'px' },
           title: n.path + (n.size != null ? ` · ${formatSize(n.size)}` : ''),
-          onclick: () => {
-            st.selectedPath = n.path;
+          onclick: (e) => {
+            if (e.shiftKey) { pickRange(n.path); renderTree(); return; }
+            if (e.ctrlKey || e.metaKey) { pickToggle(n.path); renderTree(); return; }
+            pickOnly(n.path);
             if (isDir) { if (open) st.expanded.delete(n.path); else st.expanded.add(n.path); saveExpanded(); renderTree(); }
             else openFile(n.path);
           },
-          oncontextmenu: (e) => { e.preventDefault(); st.selectedPath = n.path; renderTree(); fileMenu(n, { x: e.clientX, y: e.clientY }); },
+          oncontextmenu: (e) => {
+            e.preventDefault();
+            if (!selSet().has(n.path)) pickOnly(n.path);
+            renderTree();
+            const set = selSet();
+            if (set.size > 1) multiMenu([...set], { x: e.clientX, y: e.clientY });
+            else fileMenu(n, { x: e.clientX, y: e.clientY });
+          },
         },
           isDir ? icon(open ? 'chevronDown' : 'chevronRight', { size: 12, cls: 'twist' }) : h('span.twist-space'),
           icon(isDir ? (open ? 'folderOpen' : 'folder') : fileIcon(n.name), { cls: isDir ? 'ic-dir' : 'ic-' + fileKind(n.name) }),
@@ -521,9 +557,22 @@ export function createProjectView(app, projectId) {
           n.path === main ? h('span.frow-badge', 'principal') : null,
           tab?.dirty ? h('span.dirty-dot') : null,
         );
-        // mover dentro del árbol / subir desde el Explorador
+        // mover dentro del árbol (uno o toda la selección) / subir desde el Explorador
         row.draggable = true;
-        row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('application/x-folio-file', n.path); e.dataTransfer.effectAllowed = 'move'; });
+        row.addEventListener('dragstart', (e) => {
+          const set = selSet();
+          const paths = set.has(n.path) && set.size > 1 ? topPaths([...set]) : [n.path];
+          if (!set.has(n.path)) pickOnly(n.path); // sin redibujar: volver a pintar la fila cancelaría el arrastre
+          e.dataTransfer.setData('application/x-folio-file', paths[0]);
+          e.dataTransfer.setData('application/x-folio-files', JSON.stringify(paths));
+          e.dataTransfer.effectAllowed = 'move';
+          if (paths.length > 1) {
+            const ghost = h('div.drag-ghost', `${paths.length} elementos`);
+            document.body.append(ghost);
+            e.dataTransfer.setDragImage(ghost, 12, 12);
+            setTimeout(() => ghost.remove(), 0);
+          }
+        });
         fileDropTarget(row, isDir ? n.path : dirname(n.path));
         treeEl.append(row);
         if (isDir && open) draw(n, depth + 1);
@@ -531,7 +580,136 @@ export function createProjectView(app, projectId) {
     };
     draw(tree, 0);
     fileDropTarget(treeEl, '');
+    paintSelection();
   }
+
+  /**
+   * Pinta la selección sobre las filas que ya existen. Las filas seleccionadas seguidas forman un solo
+   * bloque (sin bordes redondeados entre ellas), como en el Explorador de Windows.
+   */
+  function paintSelection() {
+    const picked = selSet();
+    const rows = treeEl.children;
+    for (let i = 0; i < rows.length; i++) {
+      const on = picked.has(st.visible[i]);
+      rows[i].classList.toggle('sel', on);
+      rows[i].classList.toggle('sel-up', on && i > 0 && picked.has(st.visible[i - 1]));
+      rows[i].classList.toggle('sel-down', on && i < rows.length - 1 && picked.has(st.visible[i + 1]));
+    }
+  }
+  function clearSelection() {
+    if (!selSet().size) return;
+    st.sel = new Set(); st.selectedPath = null; st.anchor = null;
+    paintSelection();
+  }
+
+  // Seleccionar arrastrando un rectángulo desde un espacio vacío (o desde la parte vacía de una fila),
+  // como en el Explorador. Con Ctrl se suma a lo ya seleccionado. Un clic en el vacío quita la selección.
+  const nameWidthEnd = (row) => {
+    const name = row.querySelector('.frow-name');
+    if (!name) return row.getBoundingClientRect().right;
+    const range = document.createRange();
+    range.selectNodeContents(name);
+    return range.getBoundingClientRect().right;
+  };
+  treeEl.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    const row = e.target.closest('.frow');
+    // sobre el icono o el nombre: clic normal o arrastrar el elemento
+    if (row && (e.target.closest('.frow-badge') || e.clientX <= nameWidthEnd(row) + 8)) return;
+    if (!row && e.target !== treeEl) return;
+    treeEl.focus();
+    if (row) row.draggable = false; // desde la parte vacía de una fila se dibuja el rectángulo, no se arrastra el archivo
+    const box = treeEl.getBoundingClientRect();
+    const x0 = e.clientX, y0 = e.clientY, scroll0 = treeEl.scrollTop;
+    const base = e.ctrlKey || e.metaKey ? new Set(selSet()) : new Set();
+    let band = null, lastX = x0, lastY = y0, raf = 0, auto = 0;
+    const update = () => {
+      raf = 0;
+      // el rectángulo se mide en coordenadas del contenido, para que siga bien aunque el árbol se desplace
+      const top = Math.min(y0 + (scroll0 - treeEl.scrollTop), lastY), bottom = Math.max(y0 + (scroll0 - treeEl.scrollTop), lastY);
+      const left = Math.max(box.left, Math.min(x0, lastX)), right = Math.min(box.right - 12, Math.max(x0, lastX));
+      Object.assign(band.style, { left: left + 'px', top: Math.max(box.top, top) + 'px', width: Math.max(0, right - left) + 'px', height: Math.max(0, Math.min(box.bottom, bottom) - Math.max(box.top, top)) + 'px' });
+      const hit = new Set(base);
+      const rows = treeEl.children;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i].getBoundingClientRect();
+        if (r.bottom > top && r.top < bottom) hit.add(st.visible[i]);
+      }
+      const prevKey = [...selSet()].join('\n');
+      st.sel = hit;
+      const inBand = st.visible.filter((p) => hit.has(p) && !base.has(p));
+      st.selectedPath = inBand.length ? inBand[inBand.length - 1] : [...hit].pop() || null;
+      st.anchor = inBand[0] || st.anchor;
+      if ([...hit].join('\n') !== prevKey) paintSelection();
+    };
+    const move = (ev) => {
+      lastX = ev.clientX; lastY = ev.clientY;
+      if (!band) {
+        if (Math.abs(lastX - x0) < 4 && Math.abs(lastY - y0) < 4) return;
+        band = h('div.band');
+        document.body.append(band);
+        // al acercarse al borde de arriba o de abajo, el árbol se desplaza solo
+        auto = setInterval(() => {
+          if (lastY < box.top + 24) treeEl.scrollTop -= 14; else if (lastY > box.bottom - 24) treeEl.scrollTop += 14; else return;
+          if (!raf) raf = requestAnimationFrame(update);
+        }, 30);
+      }
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    const up = () => {
+      document.removeEventListener('mousemove', move, true);
+      document.removeEventListener('mouseup', up, true);
+      clearInterval(auto); cancelAnimationFrame(raf);
+      if (row) row.draggable = true;
+      if (band) {
+        band.remove();
+        // lo que sigue al arrastrar es un clic suelto sobre la fila de abajo: se descarta
+        const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+        treeEl.addEventListener('click', swallow, { capture: true, once: true });
+        setTimeout(() => treeEl.removeEventListener('click', swallow, true), 0);
+      } else if (!row && !(e.ctrlKey || e.metaKey)) clearSelection(); // clic en el vacío
+    };
+    document.addEventListener('mousemove', move, true);
+    document.addEventListener('mouseup', up, true);
+  });
+  // hacer clic en el editor o en el PDF también suelta una selección múltiple
+  const dropMultiSelection = (e) => { if (st.sel.size > 1 && selSet().size > 1 && !e.target.closest('.menu, .overlay')) clearSelection(); };
+  centerPane.addEventListener('mousedown', dropMultiSelection, true);
+  pdfPane.addEventListener('mousedown', dropMultiSelection, true);
+
+  // Teclado del árbol (cuando tiene el foco): flechas, Mayús+flechas, Ctrl+A, Supr, F2, Enter, Esc.
+  treeEl.tabIndex = 0;
+  treeEl.addEventListener('keydown', (e) => {
+    if (e.target !== treeEl) return;
+    const k = e.key;
+    const cur = st.visible.indexOf(st.selectedPath);
+    if (k === 'ArrowDown' || k === 'ArrowUp') {
+      e.preventDefault();
+      const next = st.visible[Math.max(0, Math.min(st.visible.length - 1, (cur < 0 ? -1 : cur) + (k === 'ArrowDown' ? 1 : -1)))];
+      if (!next) return;
+      if (e.shiftKey) pickRange(next); else pickOnly(next);
+      renderTree();
+      [...treeEl.children][st.visible.indexOf(next)]?.scrollIntoView({ block: 'nearest' });
+    } else if (e.ctrlKey && k.toLowerCase() === 'a') {
+      e.preventDefault();
+      st.sel = new Set(st.visible); st.selectedPath = st.visible[st.visible.length - 1] || null; renderTree();
+    } else if (k === 'Delete') {
+      e.preventDefault();
+      const set = [...selSet()];
+      if (set.length) deletePaths(set);
+    } else if (k === 'F2') {
+      const n = st.files.find((f) => f.path === st.selectedPath);
+      if (n && selSet().size === 1) { e.preventDefault(); renameDialog({ ...n, name: basename(n.path) }); }
+    } else if (k === 'Enter') {
+      const n = st.files.find((f) => f.path === st.selectedPath);
+      if (!n || selSet().size !== 1) return;
+      e.preventDefault();
+      if (n.type === 'dir') { if (st.expanded.has(n.path)) st.expanded.delete(n.path); else st.expanded.add(n.path); saveExpanded(); renderTree(); } else openFile(n.path);
+    } else if (k === 'Escape') {
+      if (selSet().size > 1) { pickOnly(st.selectedPath); renderTree(); }
+    }
+  });
   const saveExpanded = () => localStorage.setItem(lsKey('expanded'), JSON.stringify([...st.expanded]));
 
   function fileDropTarget(el, destDir) {
@@ -551,9 +729,9 @@ export function createProjectView(app, projectId) {
       el.classList.remove('drop-over');
       const from = e.dataTransfer.getData('application/x-folio-file');
       if (from) {
-        const to = (destDir ? destDir + '/' : '') + basename(from);
-        if (to === from || destDir === from || destDir.startsWith(from + '/')) return;
-        renamePath(from, to);
+        let paths = [from];
+        try { paths = JSON.parse(e.dataTransfer.getData('application/x-folio-files')) || paths; } catch { /* una sola ruta */ }
+        movePaths(paths, destDir);
       } else if (e.dataTransfer.files.length) {
         const paths = [...e.dataTransfer.files].map((f) => api.pathForFile(f)).filter(Boolean);
         runUpload(destDir, paths);
@@ -568,7 +746,8 @@ export function createProjectView(app, projectId) {
       !isDir ? { label: 'Abrir', icon: 'fileText', run: () => openFile(n.path) } : null,
       !isDir && ext(n.path) === 'tex' && n.path !== st.project.mainFile ? { label: 'Usar como archivo principal', icon: 'pin', run: () => setMain(n.path) } : null,
       { label: 'Renombrar…', icon: 'edit', run: () => renameDialog(n) },
-      { label: 'Mover a…', icon: 'move', run: () => moveDialog(n) },
+      { label: 'Mover a…', icon: 'move', run: () => moveDialog([n.path]) },
+      { label: 'Descargar', icon: 'download', hint: 'a Descargas', run: () => downloadPaths([n.path]) },
       'sep',
       { label: 'Nuevo archivo aquí…', icon: 'filePlus', run: () => newFile(dir) },
       { label: 'Nueva carpeta aquí…', icon: 'folderPlus', run: () => newDir(dir) },
@@ -577,7 +756,19 @@ export function createProjectView(app, projectId) {
       !isDir ? { label: 'Abrir con la app predeterminada', icon: 'external', run: () => api.call('project:openExternal', projectId, n.path) } : null,
       { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('project:reveal', projectId, n.path) },
       'sep',
-      { label: 'Eliminar…', icon: 'trash', danger: true, run: () => deletePath(n) },
+      { label: 'Eliminar…', icon: 'trash', danger: true, hint: 'Supr', run: () => deletePaths([n.path]) },
+    ], at);
+  }
+
+  /** Menú cuando hay varios elementos seleccionados. */
+  function multiMenu(paths, at) {
+    const count = paths.length;
+    menu([
+      { heading: `${count} elementos seleccionados` },
+      { label: `Descargar (${count})`, icon: 'download', hint: 'a Descargas', run: () => downloadPaths(paths) },
+      { label: 'Mover a…', icon: 'move', run: () => moveDialog(paths) },
+      'sep',
+      { label: 'Eliminar…', icon: 'trash', danger: true, hint: 'Supr', run: () => deletePaths(paths) },
     ], at);
   }
 
@@ -585,6 +776,36 @@ export function createProjectView(app, projectId) {
     try {
       st.files = await api.call('project:files', projectId);
       renderFilesPane();
+      syncMain();
+    } catch (e) { errorToast(e); }
+  }
+
+  /**
+   * Si el archivo principal ya no existe (se borró o se renombró fuera de la app), el proyecto
+   * pasa automáticamente a usar otro .tex (main.tex, o el primero de la raíz) en vez de quedarse sin principal.
+   */
+  async function syncMain() {
+    const prev = st.project?.mainFile;
+    if (!prev || st.fixingMain || st.files.some((f) => f.type === 'file' && f.path === prev)) return;
+    st.fixingMain = true;
+    try {
+      const next = await api.call('project:ensureMain', projectId);
+      st.project.mainFile = next;
+      st.project.meta = { ...st.project.meta, mainFile: next };
+      renderTop(); renderTree();
+      toast(next ? `“${next}” es ahora el archivo principal` : 'El proyecto ya no tiene archivos .tex');
+      if (st.target === prev || !st.target) await switchTarget(targetFor(st.active));
+    } catch { /* se reintenta en el próximo cambio */ }
+    st.fixingMain = false;
+  }
+
+  /** Descarga a la carpeta Descargas con la fecha de hoy: un archivo suelto o un .zip si son varios o una carpeta. */
+  async function downloadPaths(paths) {
+    try {
+      await saveAll();
+      const r = await api.call('project:download', projectId, topPaths(paths));
+      const file = r.paths[0];
+      toast(`Descargado: ${basename(file)}`, { action: { label: 'Mostrar', run: () => api.call('app:showFile', file).catch(errorToast) } });
     } catch (e) { errorToast(e); }
   }
 
@@ -673,39 +894,74 @@ export function createProjectView(app, projectId) {
     if (!name || name === n.name) return;
     renamePath(n.path, (dirname(n.path) ? dirname(n.path) + '/' : '') + name);
   }
-  async function moveDialog(n) {
-    const dirs = ['', ...st.files.filter((f) => f.type === 'dir' && f.path !== n.path && !f.path.startsWith(n.path + '/')).map((f) => f.path)];
-    const sel = h('select.select', dirs.map((d) => h('option', { value: d, selected: d === dirname(n.path) }, d || '(raíz del proyecto)')));
-    const dest = await modal({ title: `Mover “${n.name}”`, body: [h('label.field-label', 'Carpeta de destino'), sel], actions: [{ label: 'Cancelar' }, { label: 'Mover', primary: true, getValue: () => sel.value }] });
-    if (dest === null || dest === undefined || dest === dirname(n.path)) return;
-    renamePath(n.path, (dest ? dest + '/' : '') + n.name);
+  /** Elige la carpeta de destino para mover uno o varios elementos. */
+  async function moveDialog(paths) {
+    const tops = topPaths(paths);
+    const inside = (f) => tops.some((p) => f.path === p || f.path.startsWith(p + '/'));
+    const dirs = ['', ...st.files.filter((f) => f.type === 'dir' && !inside(f)).map((f) => f.path)];
+    const first = dirname(tops[0]);
+    const sel = h('select.select', dirs.map((d) => h('option', { value: d, selected: d === first }, d || '(raíz del proyecto)')));
+    const title = tops.length === 1 ? `Mover “${basename(tops[0])}”` : `Mover ${tops.length} elementos`;
+    const dest = await modal({ title, body: [h('label.field-label', 'Carpeta de destino'), sel], actions: [{ label: 'Cancelar' }, { label: 'Mover', primary: true, getValue: () => sel.value }] });
+    if (dest === null || dest === undefined) return;
+    movePaths(tops, dest);
   }
-  async function renamePath(from, to) {
+  /** Mueve varios elementos a una carpeta (los que ya están ahí o irían dentro de sí mismos se saltan). */
+  function movePaths(paths, destDir) {
+    const pairs = topPaths(paths)
+      .filter((from) => destDir !== from && !destDir.startsWith(from + '/'))
+      .map((from) => [from, (destDir ? destDir + '/' : '') + basename(from)])
+      .filter(([from, to]) => from !== to);
+    if (destDir) st.expanded.add(destDir);
+    return renameMany(pairs);
+  }
+  const renamePath = (from, to) => renameMany([[from, to]]);
+  async function renameMany(pairs) {
+    if (!pairs.length) return;
     await saveAll();
-    try {
-      await api.call('project:rename', projectId, from, to);
-      for (const t of st.tabs) {
-        if (t.path === from || t.path.startsWith(from + '/')) {
-          const np = to + t.path.slice(from.length);
-          editor.rename(t.path, np);
-          if (st.active === t.path) st.active = np;
-          t.path = np;
-        }
-      }
-      if (st.project.mainFile === from) st.project.mainFile = to;
-      st.selectedPath = to;
-      await refreshFiles();
-      renderTabs(); persistTabs();
-    } catch (e) { errorToast(e); }
+    const done = [], failed = [];
+    for (const [from, to] of pairs) {
+      try { await api.call('project:rename', projectId, from, to); done.push([from, to]); }
+      catch (e) { failed.push(`${basename(from)}: ${e.message}`); }
+    }
+    const moved = (p) => { for (const [from, to] of done) if (p === from || p.startsWith(from + '/')) return to + p.slice(from.length); return p; };
+    for (const t of st.tabs) {
+      const np = moved(t.path);
+      if (np === t.path) continue;
+      editor.rename(t.path, np);
+      if (st.active === t.path) st.active = np;
+      t.path = np;
+    }
+    if (st.project.mainFile) st.project.mainFile = moved(st.project.mainFile);
+    if (done.length) {
+      st.sel = new Set(done.map(([, to]) => to));
+      st.selectedPath = done[done.length - 1][1];
+      st.anchor = st.selectedPath;
+      saveExpanded();
+    }
+    await refreshFiles();
+    renderTabs(); persistTabs();
+    if (failed.length) errorToast(new Error(failed.slice(0, 3).join(' · ') + (failed.length > 3 ? ` (y ${failed.length - 3} más)` : '')));
   }
-  async function deletePath(n) {
-    const ok = await confirm({ title: `¿Eliminar “${n.name}”?`, message: n.type === 'dir' ? 'La carpeta y todo su contenido van a la Papelera de reciclaje.' : 'El archivo va a la Papelera de reciclaje.', okText: 'Eliminar', danger: true });
+  async function deletePaths(paths) {
+    const tops = topPaths(paths);
+    if (!tops.length) return;
+    const one = tops.length === 1 ? st.files.find((f) => f.path === tops[0]) : null;
+    const ok = await confirm(one
+      ? { title: `¿Eliminar “${basename(one.path)}”?`, message: one.type === 'dir' ? 'La carpeta y todo su contenido van a la Papelera de reciclaje.' : 'El archivo va a la Papelera de reciclaje.', okText: 'Eliminar', danger: true }
+      : { title: `¿Eliminar ${tops.length} elementos?`, message: 'Los archivos y carpetas seleccionados (con todo su contenido) van a la Papelera de reciclaje.', okText: 'Eliminar', danger: true });
     if (!ok) return;
-    try {
-      await api.call('project:delete', projectId, n.path);
-      for (const t of [...st.tabs]) if (t.path === n.path || t.path.startsWith(n.path + '/')) closeTab(t.path, true);
-      await refreshFiles();
-    } catch (e) { errorToast(e); }
+    const failed = [];
+    for (const p of tops) {
+      try {
+        await api.call('project:delete', projectId, p);
+        for (const t of [...st.tabs]) if (t.path === p || t.path.startsWith(p + '/')) await closeTab(t.path, true);
+      } catch (e) { failed.push(`${basename(p)}: ${e.message}`); }
+    }
+    st.sel = new Set(); st.selectedPath = null; st.anchor = null;
+    await refreshFiles(); // si se borró el archivo principal, aquí pasa solo a ser otro .tex
+    renderTree();
+    if (failed.length) errorToast(new Error(failed.slice(0, 3).join(' · ')));
   }
 
   // ------------------------------------------------------------ pestañas y apertura de archivos

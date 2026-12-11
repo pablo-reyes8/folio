@@ -126,12 +126,39 @@ function zipProject(projectDir, outFile) {
   return outFile;
 }
 
-/** Backup completo del organizador en formato "proyectos-para-overleaf". */
-function exportBackup(outRoot, onProgress) {
-  const { folders, projects } = ws.scan();
+/**
+ * Comprime archivos y carpetas sueltos (los que se eligieron en el árbol de un proyecto) en un .zip.
+ * entries: [{ abs, name }]; cada carpeta se incluye completa, con su contenido.
+ */
+function zipEntries(entries, outFile) {
+  const zip = new AdmZip();
+  const add = (abs, name) => {
+    if (fs.statSync(abs).isDirectory()) {
+      const kids = fs.readdirSync(abs, { withFileTypes: true }).filter((e) => !ws.HIDDEN.has(e.name));
+      if (!kids.length) zip.addFile(name + '/', Buffer.alloc(0));
+      for (const e of kids) add(path.join(abs, e.name), `${name}/${e.name}`);
+    } else zip.addFile(name, fs.readFileSync(abs));
+  };
+  for (const e of entries) add(e.abs, e.name);
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+  zip.writeZip(outFile);
+  return outFile;
+}
+
+/**
+ * Backup del organizador en formato "proyectos-para-overleaf": una carpeta por carpeta del organizador
+ * y un .zip por proyecto. Con `under` (la ruta de una carpeta) solo copia esa carpeta: su contenido
+ * queda directamente dentro de outRoot.
+ */
+function exportBackup(outRoot, onProgress, under = '') {
+  const all = ws.scan();
+  const inside = (rel) => !under || rel === under || rel.startsWith(under + '/');
+  const outOf = (rel) => (under ? (rel === under ? outRoot : path.join(outRoot, ...rel.slice(under.length + 1).split('/'))) : path.join(outRoot, ...rel.split('/')));
+  const folders = all.folders.filter((f) => inside(f.rel));
+  const projects = all.projects.filter((p) => inside(p.rel));
   fs.mkdirSync(outRoot, { recursive: true });
   for (const f of folders) {
-    const dir = path.join(outRoot, ...f.rel.split('/'));
+    const dir = outOf(f.rel);
     fs.mkdirSync(dir, { recursive: true });
     const fm = path.join(ws.abs(f.rel), ws.FOLDER_MARKER);
     if (fs.existsSync(fm)) fs.copyFileSync(fm, path.join(dir, ws.FOLDER_MARKER));
@@ -139,9 +166,9 @@ function exportBackup(outRoot, onProgress) {
   let n = 0;
   for (const p of projects) {
     onProgress?.(p.rel, ++n, projects.length);
-    zipProject(ws.abs(p.rel), path.join(outRoot, ...p.rel.split('/')) + '.zip');
+    zipProject(ws.abs(p.rel), outOf(p.rel) + '.zip');
   }
   return { projects: projects.length, folders: folders.length, outRoot };
 }
 
-module.exports = { extractZip, importZip, importProjectDir, importTree, zipProject, exportBackup, looksLikeProject };
+module.exports = { extractZip, importZip, importProjectDir, importTree, zipProject, zipEntries, exportBackup, looksLikeProject };

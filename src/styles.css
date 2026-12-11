@@ -498,7 +498,7 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .files-title { color: var(--ash); font-weight: 600; font-size: 12px; }
 .files-tools { display: flex; }
 .files-tools .icon-btn { width: 28px; height: 28px; }
-.ftree { flex: 1; overflow: auto; padding: 2px 8px 24px; min-height: 0; }
+.ftree { flex: 1; overflow: auto; padding: 2px 8px 24px; min-height: 0; user-select: none; outline: none; }
 .frow {
   display: flex; align-items: center; gap: 6px; height: 28px; padding-right: 8px; border-radius: 6px;
   color: var(--graphite); white-space: nowrap; font-size: 12.8px;
@@ -506,6 +506,10 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 .frow .icon { color: var(--mute); }
 .frow:hover { background: var(--tone-1); }
 .frow.sel { background: var(--tone-2); color: var(--ink); }
+/* varias filas seleccionadas seguidas se ven como un solo bloque */
+.frow.sel.sel-up { border-top-left-radius: 0; border-top-right-radius: 0; }
+.frow.sel.sel-down { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+.band { position: fixed; z-index: 60; pointer-events: none; border: 1px solid var(--graphite); border-radius: 2px; background: color-mix(in srgb, var(--graphite) 14%, transparent); }
 .frow.active { color: var(--ink); font-weight: 600; }
 .frow.active .icon { color: var(--ink); }
 .frow-name { flex: 1; overflow: hidden; text-overflow: ellipsis; }

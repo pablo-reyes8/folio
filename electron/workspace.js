@@ -162,19 +162,34 @@ function scan() {
   return { root, folders, projects };
 }
 
-/** Elige el .tex principal: el configurado, main.tex, o el primero con \documentclass. */
+/**
+ * Elige el .tex principal: el configurado; si ya no existe (se borró o renombró), main.tex y,
+ * si tampoco está, el primer .tex de la raíz del proyecto (mejor uno con \documentclass), y
+ * si la raíz no tiene ninguno, el primero con \documentclass de las subcarpetas.
+ */
 function resolveMainFile(dir, meta, texFiles) {
   if (meta.mainFile && fs.existsSync(path.join(dir, meta.mainFile))) return meta.mainFile;
   const list = texFiles || projectStats(dir).texFiles;
   if (list.includes('main.tex')) return 'main.tex';
+  const hasClass = (f) => {
+    try { return /^[^%\n]*\\documentclass/m.test(fs.readFileSync(path.join(dir, f), 'utf8').slice(0, 20000)); } catch { return false; }
+  };
   const byDepth = [...list].sort((a, b) => a.split('/').length - b.split('/').length || a.localeCompare(b));
-  for (const f of byDepth) {
-    try {
-      const head = fs.readFileSync(path.join(dir, f), 'utf8').slice(0, 20000);
-      if (/^[^%\n]*\\documentclass/m.test(head)) return f;
-    } catch {}
-  }
-  return byDepth[0] || null;
+  const atRoot = byDepth.filter((f) => !f.includes('/'));
+  if (atRoot.length) return atRoot.find(hasClass) || atRoot[0];
+  return byDepth.find(hasClass) || byDepth[0] || null;
+}
+
+/**
+ * Si el archivo principal guardado ya no existe, guarda el que lo reemplaza (ver resolveMainFile)
+ * para que el proyecto nunca se quede sin principal. Devuelve el principal vigente.
+ */
+function ensureMainFile(rel) {
+  const dir = abs(rel);
+  const meta = projectMeta(dir);
+  const main = resolveMainFile(dir, meta);
+  if (meta.mainFile && meta.mainFile !== main) updateProjectMeta(rel, { mainFile: main });
+  return main;
 }
 
 /** Título, autor y clase del documento principal (para las portadas del organizador). */
@@ -497,6 +512,6 @@ function isTextFile(name) {
 module.exports = {
   PROJECT_MARKER, FOLDER_MARKER, HIDDEN, STATUSES, TEMPLATES,
   setRoot, getRoot, abs, relOf, validName, scan, findProject, projectDirById, projectMeta,
-  resolveMainFile, projectStats, createFolder, createProject, renameEntry, moveEntry,
+  resolveMainFile, ensureMainFile, projectStats, createFolder, createProject, renameEntry, moveEntry,
   duplicateProject, updateProjectMeta, updateFolderMeta, inProject, listFiles, isTextFile, uniquePath, copyDir,
 };

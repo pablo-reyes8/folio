@@ -327,11 +327,24 @@ export function createOrganizer(app) {
 
   // ------------------------------------------------------------ menús contextuales
 
+  /** Descarga proyectos o carpetas a la carpeta Descargas, con la fecha de hoy. */
+  async function download(rels) {
+    const stop = toast('Preparando la descarga…', { timeout: 0 });
+    try {
+      const r = await api.call('ws:download', rels);
+      stop();
+      const first = r.paths[0];
+      toast(r.paths.length === 1 ? `Descargado: ${first.split(/[\\/]/).pop()}` : `${r.paths.length} elementos descargados en Descargas`,
+        { action: { label: 'Mostrar', run: () => api.call('app:showFile', first).catch(errorToast) } });
+    } catch (e) { stop(); errorToast(e); }
+  }
+
   function projectMenu(p, at) {
     const sel = st.selected.has(p.rel) && st.selected.size > 1 ? [...st.selected].map(byRel).filter(Boolean) : [p];
     if (sel.length > 1) {
       return menu([
         { heading: `${sel.length} proyectos` },
+        { label: `Descargar (${sel.length})`, icon: 'download', hint: 'a Descargas', run: () => download(sel.map((x) => x.rel)) },
         { label: 'Mover a…', icon: 'move', run: async () => { const d = await pickFolder(`Mover ${sel.length} proyectos`); if (d !== null) moveEntries(sel.map((x) => x.rel), d); } },
         { label: 'Marcar como favoritos', icon: 'star', run: () => act(async () => { for (const x of sel) await api.call('ws:setProjectMeta', x.rel, { favorite: true }); }) },
         { label: 'Archivar', icon: 'archive', run: () => act(async () => { for (const x of sel) await api.call('ws:setProjectMeta', x.rel, { status: 'archivado' }); }, 'Archivados') },
@@ -348,6 +361,7 @@ export function createOrganizer(app) {
       'sep',
       ...STATUS.map((s) => ({ label: s.label, checked: (p.meta.status || 'activo') === s.value, run: () => setMeta(p, { status: s.value }) })),
       'sep',
+      { label: 'Descargar', icon: 'download', hint: 'a Descargas', run: () => download([p.rel]) },
       { label: 'Exportar como .zip…', icon: 'download', run: () => api.call('ws:exportProject', p.rel).catch(errorToast) },
       { label: 'Guardar como plantilla…', icon: 'fileText', run: () => saveAsTemplate(p) },
       { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('ws:reveal', p.rel) },
@@ -368,6 +382,7 @@ export function createOrganizer(app) {
       { label: 'Renombrar…', icon: 'edit', run: () => renameFolder(f) },
       { label: 'Mover a…', icon: 'move', run: async () => { const d = await pickFolder(`Mover “${f.name}”`, f.rel); if (d !== null) moveEntries([f.rel], d); } },
       { label: 'Descripción…', icon: 'fileText', run: () => editFolderDescription(f) },
+      { label: 'Descargar carpeta', icon: 'download', hint: 'a Descargas', run: () => download([f.rel]) },
       { label: 'Mostrar en el Explorador', icon: 'external', run: () => api.call('ws:reveal', f.rel) },
       'sep',
       { label: 'Eliminar carpeta…', icon: 'trash', danger: true, run: () => trashFolder(f) },
