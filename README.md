@@ -1,23 +1,5 @@
 <div align="center">
 
-<img src="docs/logo-256.png" width="96" alt="Folio logo">
-
-# Folio
-
-**A desktop LaTeX workspace that keeps dozens of projects organized and compiles them on your own machine.**
-
-Think Overleaf, but local: no Docker, no account, no compile timeouts.
-
-[![CI](https://github.com/pablo-reyes8/folio/actions/workflows/ci.yml/badge.svg)](https://github.com/pablo-reyes8/folio/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/pablo-reyes8/folio?include_prereleases&label=release&color=222222)](https://github.com/pablo-reyes8/folio/releases)
-![Platform](https://img.shields.io/badge/platform-Windows-222222)
-![Electron](https://img.shields.io/badge/electron-45-222222?logo=electron&logoColor=white)
-[![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-222222)](LICENSE)
-
-[Features](#features) · [Install](#install) · [Getting started](#getting-started) · [How it stores your work](#how-your-work-is-stored) · [Shortcuts](#keyboard-shortcuts) · [Architecture](#architecture)
-
-</div>
-
 <br>
 
 ![The Folio organizer: nested folders and projects, each showing the first page of its PDF](docs/screenshots/organizer.png)
@@ -57,15 +39,15 @@ Your projects stay plain folders on disk. Folio has no database and no proprieta
 
 A gallery of **35 ready-to-compile templates**, grouped the way you look for them, with a real preview of the first page of each:
 
-| Category | Templates |
-| --- | --- |
-| **Articles and reports** | Classic article, paper with bibliography (natbib), economics working paper, two-column article, extended abstract, results memo, technical report, lab report |
-| **Journals and conferences** | IEEE conference and transactions, Elsevier, APS Physical Review (RevTeX), AMS article, Springer LNCS, ACM sigconf |
-| **Presentations** | Beamer Madrid, understated, Metropolis, academic seminar, dark background |
-| **Posters** | A0 portrait (tikzposter), A0 landscape (beamerposter), simple A1 |
-| **Theses and books** | Single-file thesis, modular thesis (one file per chapter), A5 book |
-| **Classes and study** | Problem set, class notes, exam, research proposal, formula cheat sheet |
-| **Letters and CV** | Formal letter, cover letter, academic CV, modern CV |
+| Category                           | Templates                                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Articles and reports**     | Classic article, paper with bibliography (natbib), economics working paper, two-column article, extended abstract, results memo, technical report, lab report |
+| **Journals and conferences** | IEEE conference and transactions, Elsevier, APS Physical Review (RevTeX), AMS article, Springer LNCS, ACM sigconf                                             |
+| **Presentations**            | Beamer Madrid, understated, Metropolis, academic seminar, dark background                                                                                     |
+| **Posters**                  | A0 portrait (tikzposter), A0 landscape (beamerposter), simple A1                                                                                              |
+| **Theses and books**         | Single-file thesis, modular thesis (one file per chapter), A5 book                                                                                            |
+| **Classes and study**        | Problem set, class notes, exam, research proposal, formula cheat sheet                                                                                        |
+| **Letters and CV**           | Formal letter, cover letter, academic CV, modern CV                                                                                                           |
 
 ![Creating a project from a template](docs/screenshots/template-dialog.png)
 
@@ -166,34 +148,34 @@ Mis proyectos LaTeX/
 └── Memo - Preliminary results/              ← a project at the top level
 ```
 
-| What | Where |
-| --- | --- |
-| Projects (your `.tex`, `.bib` and images) | The projects folder you chose. Plain folders, never zipped. |
-| Compiled output (`.pdf`, `.aux`, `.log`, `.synctex.gz`) | `%APPDATA%\folio\builds\<project>` |
-| Thumbnails | `%APPDATA%\folio\thumbs` |
-| Settings | `%APPDATA%\folio\settings.json` |
+| What                                                            | Where                                                       |
+| --------------------------------------------------------------- | ----------------------------------------------------------- |
+| Projects (your `.tex`, `.bib` and images)                   | The projects folder you chose. Plain folders, never zipped. |
+| Compiled output (`.pdf`, `.aux`, `.log`, `.synctex.gz`) | `%APPDATA%\folio\builds\<project>`                        |
+| Thumbnails                                                      | `%APPDATA%\folio\thumbs`                                  |
+| Settings                                                        | `%APPDATA%\folio\settings.json`                           |
 
 - A directory is a **project** if it has a `.folio.json` or a `.tex` file at its root. Otherwise it is a **folder**.
 - **Settings → Make backup** writes `Backup Folio YYYY-MM-DD (zips para Overleaf)/`: the same folder tree with one `.zip` per project. Each zip uploads to Overleaf as is, and the whole folder can be imported back into Folio from the welcome screen, *New → Import folder*, or `npm run import -- "<folder>"`.
 
 ## Keyboard shortcuts
 
-| Where | Shortcut | Action |
-| --- | --- | --- |
-| Organizer | `Ctrl N` / `Ctrl Shift N` | New project / new folder |
-| | `Ctrl F` or `/` | Search |
-| | `Enter`, `F2`, `Del` | Open, rename, move to trash |
-| | Arrows, `Ctrl`/`Shift` + click | Move and multi-select |
-| | `Backspace` | Go up one folder |
-| Project | `Ctrl S` or `Ctrl Enter` | Save and compile |
-| | `Ctrl P` | Find a file |
-| | `Ctrl B`, `Ctrl I`, `Ctrl /` | Bold, italic, toggle comment |
-| | `Ctrl` + click | Go to definition (`\ref`, `\cite`, `\input`) |
-| | `Ctrl Alt →` / double-click the PDF | Code to PDF / PDF to code |
-| | `F5` | Presentation mode |
-| | `Ctrl W`, `Ctrl Tab`, `Alt ←` | Close tab, next tab, back to the organizer |
-| Presentation | Arrows, space, click | Next or previous slide |
-| | `B` / `W`, `Esc` | Black or white screen, exit |
+| Where        | Shortcut                               | Action                                             |
+| ------------ | -------------------------------------- | -------------------------------------------------- |
+| Organizer    | `Ctrl N` / `Ctrl Shift N`          | New project / new folder                           |
+|              | `Ctrl F` or `/`                    | Search                                             |
+|              | `Enter`, `F2`, `Del`             | Open, rename, move to trash                        |
+|              | Arrows, `Ctrl`/`Shift` + click     | Move and multi-select                              |
+|              | `Backspace`                          | Go up one folder                                   |
+| Project      | `Ctrl S` or `Ctrl Enter`           | Save and compile                                   |
+|              | `Ctrl P`                             | Find a file                                        |
+|              | `Ctrl B`, `Ctrl I`, `Ctrl /`     | Bold, italic, toggle comment                       |
+|              | `Ctrl` + click                       | Go to definition (`\ref`, `\cite`, `\input`) |
+|              | `Ctrl Alt →` / double-click the PDF | Code to PDF / PDF to code                          |
+|              | `F5`                                 | Presentation mode                                  |
+|              | `Ctrl W`, `Ctrl Tab`, `Alt ←`   | Close tab, next tab, back to the organizer         |
+| Presentation | Arrows, space, click                   | Next or previous slide                             |
+|              | `B` / `W`, `Esc`                 | Black or white screen, exit                        |
 
 ## Architecture
 
