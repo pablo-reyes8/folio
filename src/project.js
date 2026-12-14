@@ -6,6 +6,7 @@ import { createEditor } from './editor.js';
 import { createPdfView, renderThumbnail, createPresenter } from './pdfview.js';
 import { computeStats } from './texstats.js';
 import { createSymbolPanel } from './symbols.js';
+import { createMathPreview } from './mathpreview.js';
 
 const api = window.folio;
 const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'bmp']);
@@ -107,7 +108,7 @@ export function createProjectView(app, projectId) {
     dark: app.isDark(), fontSize: S.editorFontSize, wrap: S.wrapLines, smart: !!S.smartEditing,
     getProjectData: () => st.data,
     onChange: () => onEdit(),
-    onCursor: () => { outline.follow = 'cursor'; outlineCursorSoon(); },
+    onCursor: () => { outline.follow = 'cursor'; outlineCursorSoon(); mathPreview.refresh(); },
     onScroll: () => { if (Date.now() < outline.hold) return; outline.follow = 'scroll'; outlineCursorSoon(); },
     onSave: () => compile(),
     onCompile: () => compile(),
@@ -116,6 +117,25 @@ export function createProjectView(app, projectId) {
     onContextMenu: (e, pos) => editorMenu(e, pos),
   });
   const editorHost = h('div.editor-host', editor.view.dom);
+
+  // Vista previa de la fórmula bajo el cursor: usa también los \newcommand del documento (\ind, \Bc…)
+  const macroCache = new Map(); // ruta -> { at, text } (los .tex que no están abiertos se leen y se guardan unos segundos)
+  async function macroSources() {
+    const out = [];
+    const paths = [...new Set([st.active, st.project?.mainFile, ...st.files.filter((f) => f.type === 'file' && ext(f.path) === 'tex').map((f) => f.path)])]
+      .filter((p) => p && ext(p) === 'tex').slice(0, 30);
+    for (const p of paths) {
+      const open = texOf(p);
+      if (open != null) { out.push(open); continue; }
+      const hit = macroCache.get(p);
+      if (hit && Date.now() - hit.at < 8000) { out.push(hit.text); continue; }
+      const text = await api.call('project:read', projectId, p).catch(() => '');
+      macroCache.set(p, { at: Date.now(), text });
+      out.push(text);
+    }
+    return out;
+  }
+  const mathPreview = createMathPreview({ editor, getSources: macroSources });
 
   // ------------------------------------------------------------ barra de formato (como Overleaf)
 
@@ -580,7 +600,6 @@ export function createProjectView(app, projectId) {
       }
     };
     draw(tree, 0);
-    fileDropTarget(treeEl, '');
     paintSelection();
   }
 
@@ -679,6 +698,8 @@ export function createProjectView(app, projectId) {
   centerPane.addEventListener('mousedown', dropMultiSelection, true);
   pdfPane.addEventListener('mousedown', dropMultiSelection, true);
 
+  fileDropTarget(treeEl, ''); // una sola vez: soltar en el espacio vacío = en la raíz del proyecto
+
   // Teclado del árbol (cuando tiene el foco): flechas, Mayús+flechas, Ctrl+A, Supr, F2, Enter, Esc.
   treeEl.tabIndex = 0;
   treeEl.addEventListener('keydown', (e) => {
@@ -713,21 +734,33 @@ export function createProjectView(app, projectId) {
   });
   const saveExpanded = () => localStorage.setItem(lsKey('expanded'), JSON.stringify([...st.expanded]));
 
+  // El marco blanco de "suelta aquí" está en un solo elemento a la vez. Se quita siempre al soltar,
+  // al cancelar el arrastre, al salir del árbol o de la ventana, para que nunca se quede pegado.
+  let dropMark = null;
+  function markDrop(el) {
+    if (dropMark === el) return;
+    dropMark?.classList.remove('drop-over');
+    dropMark = el;
+    el?.classList.add('drop-over');
+  }
+  const dragWatch = (e) => {
+    if (e.type === 'dragover') { if (dropMark && !treeEl.contains(e.target)) markDrop(null); }
+    else if (e.type === 'dragleave') { if (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= innerWidth || e.clientY >= innerHeight) markDrop(null); }
+    else markDrop(null); // drop | dragend
+  };
+  const DRAG_EVENTS = ['dragover', 'dragleave', 'drop', 'dragend'];
+  for (const t of DRAG_EVENTS) document.addEventListener(t, dragWatch, true);
+
   function fileDropTarget(el, destDir) {
     el.addEventListener('dragover', (e) => {
       const types = [...e.dataTransfer.types];
       if (!types.includes('application/x-folio-file') && !types.includes('Files')) return;
       e.preventDefault(); e.stopPropagation();
-      el.classList.add('drop-over');
+      markDrop(el);
     });
-    // dragleave se dispara al pasar sobre cada hijo: se cuenta para que el marco no parpadee
-    let depth = 0;
-    el.addEventListener('dragenter', () => { depth++; });
-    el.addEventListener('dragleave', () => { if (--depth <= 0) { depth = 0; el.classList.remove('drop-over'); } });
     el.addEventListener('drop', async (e) => {
-      depth = 0;
       e.preventDefault(); e.stopPropagation();
-      el.classList.remove('drop-over');
+      markDrop(null);
       const from = e.dataTransfer.getData('application/x-folio-file');
       if (from) {
         let paths = [from];
@@ -986,6 +1019,7 @@ export function createProjectView(app, projectId) {
   }
 
   function showActive() {
+    mathPreview.hide();
     const tab = st.tabs.find((t) => t.path === st.active);
     editorHost.hidden = !(tab && tab.kind === 'text');
     fmtBar.hidden = !(tab && tab.kind === 'text' && /\.(tex|ltx|sty|cls)$/i.test(tab.path));
@@ -1084,6 +1118,7 @@ export function createProjectView(app, projectId) {
   const autoCompile = debounce(() => { if (app.state.settings.autoCompile) compile(); }, 2200);
 
   function onEdit() {
+    mathPreview.refresh();
     const t = st.tabs.find((x) => x.path === editor.path);
     if (!t) return;
     st.edits++;
@@ -1419,6 +1454,8 @@ export function createProjectView(app, projectId) {
     try {
       const res = await api.call('synctex:fromPdf', projectId, page, x, y, st.target);
       if (!res) return;
+      // SyncTeX puede apuntar a un archivo que no está en el proyecto: mejor no hacer nada que fallar
+      if (!st.files.some((f) => f.type === 'file' && f.path === res.file)) { toast('No se pudo ubicar ese punto en el código'); return; }
       await openFile(res.file, { line: res.line });
       editor.flash(res.line);
     } catch (e) { errorToast(e); }
@@ -1540,6 +1577,9 @@ export function createProjectView(app, projectId) {
   function dispose() {
     st.disposed = true;
     document.removeEventListener('keydown', onKey);
+    for (const t of DRAG_EVENTS) document.removeEventListener(t, dragWatch, true);
+    markDrop(null);
+    mathPreview.dispose();
     closeSymbols();
     offChanged();
     offOutput();

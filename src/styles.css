@@ -509,6 +509,15 @@ input, textarea, select { font: inherit; color: inherit; user-select: text; }
 /* varias filas seleccionadas seguidas se ven como un solo bloque */
 .frow.sel.sel-up { border-top-left-radius: 0; border-top-right-radius: 0; }
 .frow.sel.sel-down { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+/* vista previa de fórmulas sobre el editor */
+.math-pop {
+  position: fixed; z-index: 90; max-height: 46vh; overflow: auto; padding: 14px 20px; border-radius: var(--r-lg);
+  background: var(--float); color: var(--ink); box-shadow: var(--shadow-float);
+  animation: menu-in 140ms var(--ease-out); transform-origin: bottom left;
+}
+.math-pop .katex { font-size: 1.28em; }
+.math-pop .katex-display { margin: 0; }
+.math-pop-empty { font-size: 12px; color: var(--mute); }
 .band { position: fixed; z-index: 60; pointer-events: none; border: 1px solid var(--graphite); border-radius: 2px; background: color-mix(in srgb, var(--graphite) 14%, transparent); }
 .frow.active { color: var(--ink); font-weight: 600; }
 .frow.active .icon { color: var(--ink); }

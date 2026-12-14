@@ -1,7 +1,7 @@
 {
   "name": "folio",
   "productName": "Folio",
-  "version": "0.3.8",
+  "version": "0.4.0",
   "description": "Organizador y editor LaTeX local (un Overleaf de escritorio, sin Docker).",
   "main": "electron/main.js",
   "license": "AGPL-3.0-only",
@@ -68,6 +68,7 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
+    "katex": "^0.16.22",
     "pdfjs-dist": "^6.5.438"
   }
 }

@@ -512,7 +512,7 @@ handle('synctex:fromCode', (id, file, line, column, target) => {
   return compiler.syncFromCode({ projectId: id, mainFile: targetFile(id, target), file, line, column, settings: settings.load() });
 });
 handle('synctex:fromPdf', (id, page, x, y, target) => {
-  return compiler.syncFromPdf({ projectId: id, mainFile: targetFile(id, target), page, x, y, settings: settings.load() });
+  return compiler.syncFromPdf({ projectId: id, projectDir: projectDir(id), mainFile: targetFile(id, target), page, x, y, settings: settings.load() });
 });
 
 // observar cambios hechos fuera de la app (Explorador, otros editores, IA, etc.)

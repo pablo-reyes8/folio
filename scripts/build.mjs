@@ -22,6 +22,11 @@ function copyStatic() {
     ['@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-ext-wght-normal.woff2', 'jbmono-latin-ext.woff2'],
   ];
   for (const [from, to] of fontsrc) fs.copyFileSync(path.join(root, 'node_modules', from), path.join(dist, 'fonts', to));
+  // KaTeX (vista previa de fórmulas): su CSS carga las fuentes desde katex/fonts/
+  const kx = path.join(root, 'node_modules', 'katex', 'dist');
+  fs.mkdirSync(path.join(dist, 'katex', 'fonts'), { recursive: true });
+  fs.copyFileSync(path.join(kx, 'katex.min.css'), path.join(dist, 'katex', 'katex.min.css'));
+  for (const f of fs.readdirSync(path.join(kx, 'fonts'))) if (f.endsWith('.woff2')) fs.copyFileSync(path.join(kx, 'fonts', f), path.join(dist, 'katex', 'fonts', f));
 }
 
 const options = {

@@ -170,7 +170,14 @@ async function compileOnce({ projectId, projectDir, mainFile, engine: requested,
     // minted, svg, pythontex… necesitan ejecutar programas externos (Overleaf también lo permite)
     if (needsShellEscape(mainAbs)) engineArgs.push('-shell-escape');
     if (distro.name === 'MiKTeX') engineArgs.push('-enable-installer', '-max-print-line=10000');
-    engineArgs.push(path.basename(mainFile));
+    // Beamer pide la fuente T1/cmss/b/n (sans negrita) para \mathbf, y LaTeX no la tiene definida: la cambia en
+    // silencio por la normal y, por ejemplo, la "1" del indicador \mathbf{1} sale sin negrita. Se define como
+    // la "bx" (la negrita que sí existe) desde la línea de comandos, sin tocar el documento. Si el nombre
+    // del archivo trae caracteres raros, se compila como siempre.
+    const mainName = path.basename(mainFile);
+    if (/^[\w .()+,=-]+$/.test(mainName)) {
+      engineArgs.push(`-jobname=${base}`, String.raw`\AtBeginDocument{\DeclareFontShape{T1}{cmss}{b}{n}{<->ssub*cmss/bx/n}{}}\input{${mainName}}`);
+    } else engineArgs.push(mainName);
 
     const pdfBefore = fs.existsSync(pdfFile) ? fs.statSync(pdfFile).mtimeMs : 0;
     let transcript = '';
@@ -182,6 +189,18 @@ async function compileOnce({ projectId, projectDir, mainFile, engine: requested,
     };
     const readLog = () => { try { return fs.readFileSync(logFile, 'latin1'); } catch { return ''; } };
     const needsRerun = (log) => /Rerun to get|Label\(s\) may have changed|Rerun LaTeX|Please rerun|rerunfilecheck Warning|has changed\. Rerun/i.test(log);
+
+    // Además de los avisos de "Rerun", se repite si quedaron referencias sin resolver y el .aux cambió en esa pasada
+    // (la primera compilación de un documento nuevo: así \ref y \label no salen como "??").
+    const auxFile = path.join(cwd, base + '.aux');
+    let lastAux = hashFile(auxFile);
+    const wantsRerun = () => {
+      const log = readLog();
+      const now = hashFile(auxFile);
+      const changed = now !== lastAux;
+      lastAux = now;
+      return needsRerun(log) || (changed && /undefined references|Reference `[^']*' on page \d+ undefined/i.test(log));
+    };
 
     let runs = 0;
     let r = await step(engine, engineArgs); runs++;
@@ -216,7 +235,7 @@ async function compileOnce({ projectId, projectDir, mainFile, engine: requested,
     if (fs.existsSync(path.join(cwd, base + '.glo'))) { await step('makeindex', ['-s', base + '.ist', '-o', base + '.gls', base + '.glo']); idxRan = true; }
 
     if (bibChanged || idxRan) { r = await step(engine, engineArgs); runs++; }
-    while (runs < MAX_RUNS && !r.cancelled && needsRerun(readLog())) { r = await step(engine, engineArgs); runs++; }
+    while (runs < MAX_RUNS && !r.cancelled && wantsRerun()) { r = await step(engine, engineArgs); runs++; }
     if (r.cancelled) return { ok: false, status: 'cancelled', message: 'Compilación cancelada' };
 
     const log = readLog();
@@ -355,8 +374,47 @@ async function syncFromCode({ projectId, mainFile, file, line, column, settings 
   return results;
 }
 
+/**
+ * Beamer copia el contenido de un marco "fragile" (con verbatim) a un archivo auxiliar `main.4.vrb` en
+ * la carpeta de compilación, y SyncTeX apunta a ese archivo, que no existe en el proyecto. Aquí se busca
+ * en los .tex del proyecto el mismo texto para llevar al lugar real del código.
+ */
+function mapVrbToSource(projectDir, outDir, mainFile, rel, line) {
+  if (!/\.vrb$/i.test(rel)) return null;
+  let vrb;
+  try { vrb = fs.readFileSync(path.join(outDir, rel), 'utf8').split(/\r?\n/); } catch { return null; }
+  const want = (vrb[line - 1] || '').trim();
+  const prev = (vrb[line - 2] || '').trim();
+  const walk = (dir, depth, acc) => {
+    let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return acc; }
+    for (const e of ents) {
+      if (e.name.startsWith('.')) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (depth < 3) walk(p, depth + 1, acc); } else if (/\.tex$/i.test(e.name)) acc.push(p);
+    }
+    return acc;
+  };
+  const main = path.join(projectDir, mainFile);
+  const files = [main, ...walk(projectDir, 0, []).filter((f) => f !== main)];
+  const title = (vrb.find((l) => /\\frametitle\{/.test(l)) || '').match(/\\frametitle\{(.*)\}\s*$/)?.[1];
+  let best = null;
+  for (const f of files) {
+    let lines; try { lines = fs.readFileSync(f, 'utf8').split(/\r?\n/); } catch { continue; }
+    lines.forEach((text, i) => {
+      const t = text.trim();
+      let score = 0;
+      if (want && t === want) score += 2 + (prev && (lines[i - 1] || '').trim() === prev ? 1 : 0);
+      else if (!want && !t && prev && (lines[i - 1] || '').trim() === prev) score += 1; // línea en blanco justo después de la anterior
+      if (!score && title && /\\begin\{frame\}/.test(t) && t.includes(title)) score = 0.5; // al menos, el marco
+      if (score && (!best || score > best.score)) best = { score, file: f, line: i + 1 };
+    });
+    if (best && best.score >= 2) break;
+  }
+  return best && { file: path.relative(projectDir, best.file).split(path.sep).join('/'), line: best.line };
+}
+
 /** PDF -> código. */
-async function syncFromPdf({ projectId, mainFile, page, x, y, settings }) {
+async function syncFromPdf({ projectId, projectDir, mainFile, page, x, y, settings }) {
   const outDir = buildDir(projectId);
   const base = mainFile.replace(/\.tex$/i, '');
   const pdf = path.join(outDir, base + '.pdf');
@@ -368,7 +426,9 @@ async function syncFromPdf({ projectId, mainFile, page, x, y, settings }) {
   let rel = path.relative(outDir, resolved).split(path.sep).join('/');
   rel = rel.replace(/^\.\//, '');
   if (rel.startsWith('..')) return null;
+  // archivos que solo existen en la carpeta de compilación (p. ej. los .vrb de Beamer): buscar el código real
+  if (projectDir && !fs.existsSync(path.join(projectDir, ...rel.split('/')))) return mapVrbToSource(projectDir, outDir, mainFile, rel, line);
   return { file: rel, line: Math.max(1, line) };
 }
 
-module.exports = { compile, cancel, lastPdf, buildDir, detectDistro, seedDistro, syncFromCode, syncFromPdf, pickEngine };
+module.exports = { compile, cancel, lastPdf, buildDir, detectDistro, seedDistro, syncFromCode, syncFromPdf, pickEngine, mapVrbToSource };
