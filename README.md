@@ -1,9 +1,5 @@
 <div align="center">
 
-<br>
-
-![The Folio organizer: nested folders and projects, each showing the first page of its PDF](docs/screenshots/organizer.png)
-
 ## Why Folio
 
 Overleaf is great until you have seventy heavy projects. Long compiles get cut off, everything lives in the cloud, and a flat project list stops scaling. Folio does the same job on your computer with your own MiKTeX or TeX Live, and its main focus is **organization**: nested folders, statuses, tags, notes, and the first page of every document at a glance.
